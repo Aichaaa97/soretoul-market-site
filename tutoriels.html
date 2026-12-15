@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Utilisation · SORETOUL MARKET</title>
+  <!-- Ancienne adresse des modes d'emploi : on envoie vers la nouvelle page
+       guides.html (au cas où un ancien lien ou QR code pointe encore ici). -->
+  <meta name="robots" content="noindex">
+  <meta http-equiv="refresh" content="0; url=guides.html">
+  <link rel="canonical" href="guides.html">
+  <script>
+    (function () {
+      var anciens = { brosse: "brosse-electrique", "bain-de-bouche": "sticks" };
+      var h = location.hash.slice(1);
+      location.replace("guides.html" + (h ? "#" + (anciens[h] || h) : ""));
+    })();
+  </script>
+</head>
+<body>
+  <p><a href="guides.html">Voir le guide d'utilisation</a></p>
+</body>
+</html>

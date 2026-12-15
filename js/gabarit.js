@@ -1,0 +1,174 @@
+/* =====================================================================
+   SORETOUL MARKET — En-tête, menu, panier et pied de page communs
+   ---------------------------------------------------------------------
+   Écrits UNE seule fois ici et ajoutés automatiquement sur chaque page.
+   Pour ajouter un lien au menu : modifier PAGES_MENU.
+   Dans chaque page HTML : <body data-page="accueil"> indique la page
+   active (soulignée dans le menu).
+   ===================================================================== */
+
+const PAGES_MENU = [
+  { id: "accueil", nom: "Accueil", lien: "index.html" },
+  { id: "boutique", nom: "Boutique", lien: "boutique.html" },
+  { id: "guides", nom: "Utilisation", lien: "guides.html" },
+  { id: "a-propos", nom: "À propos", lien: "a-propos.html" },
+  { id: "contact", nom: "Contact", lien: "contact.html" }
+];
+
+(function () {
+  "use strict";
+  const pageActive = document.body.dataset.page || "";
+  const liens = PAGES_MENU.map(function (p) {
+    return '<a href="' + p.lien + '"' + (p.id === pageActive ? ' aria-current="page"' : "") + ">" + p.nom + "</a>";
+  }).join("");
+
+  /* ---------- En-tête : logo | menu | compte + panier ---------- */
+  const entete = `
+  <header class="entete">
+    <div class="conteneur entete-ligne">
+      <a class="marque" href="index.html" aria-label="SORETOUL MARKET, accueil">
+        <img src="images/logo-icone.png" alt="" width="52" height="44">
+        <span>SORETOUL<small>MARKET</small></span>
+      </a>
+      <nav class="menu-principal" aria-label="Menu principal">${liens}</nav>
+      <div class="actions-entete">
+        <button class="action bouton-recherche" type="button" aria-label="Rechercher un produit" aria-expanded="false" aria-controls="barre-recherche">${icone("recherche")}</button>
+        <a class="action action-favoris" href="favoris.html" aria-label="Mes favoris">${icone("coeur")}<b class="pastille" data-compteur-favoris hidden>0</b></a>
+        <a class="action" href="compte.html" aria-label="Mon compte">${icone("compte")}</a>
+        <a class="action bouton-panier" href="panier.html" data-ouvrir-panier aria-label="Voir mon panier">
+          ${icone("panier")}<b class="pastille" data-compteur-panier hidden>0</b>
+        </a>
+        <button class="action bouton-menu" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="menu-mobile">${icone("menu")}</button>
+      </div>
+    </div>
+    <!-- Barre de recherche : s'ouvre sous l'en-tête quand on touche la loupe -->
+    <div class="barre-recherche" id="barre-recherche" hidden>
+      <form class="conteneur recherche" action="boutique.html" role="search">
+        ${icone("recherche")}
+        <input type="search" name="q" placeholder="Rechercher un produit (hydropulseur, masseur…)" aria-label="Rechercher un produit" autocomplete="off">
+        <button class="btn btn-principal" type="submit">Rechercher</button>
+      </form>
+      <ul class="conteneur suggestions" aria-label="Suggestions"></ul>
+    </div>
+  </header>
+
+  <!-- Menu mobile plein écran -->
+  <div class="menu-mobile" id="menu-mobile" aria-hidden="true">
+    <nav aria-label="Menu mobile">${liens}<a href="favoris.html">Mes favoris <b class="compte-favoris" data-compteur-favoris hidden>0</b></a><a href="compte.html">Mon compte</a></nav>
+    <a class="menu-mobile-appel" data-lien="telephone">${icone("telephone")}<span data-texte="telephone"></span></a>
+  </div>
+  <div class="voile" data-fermer-panier></div>`;
+
+  /* ---------- Tiroir panier ---------- */
+  const tiroir = `
+  <aside class="tiroir" id="tiroir-panier" aria-hidden="true" aria-labelledby="titre-panier" role="dialog">
+    <div class="tiroir-tete">
+      <h2 id="titre-panier">Mon panier</h2>
+      <button class="bouton-icone tiroir-fermer" type="button" data-fermer-panier aria-label="Fermer le panier">${icone("fermer")}</button>
+    </div>
+    <div class="tiroir-corps">
+      <div id="panier-vide" class="panier-vide">
+        ${icone("panier")}<p>Ton panier est vide.</p>
+        <div id="panier-envoye" class="panier-envoye" hidden>
+          <p>${icone("coche")}<span><b>Ta commande a été préparée dans WhatsApp.</b> Tu ne l'as pas encore envoyée&nbsp;? Tu peux remettre ton panier.</span></p>
+          <button class="btn btn-contour" type="button" data-remettre-panier>Remettre mon panier</button>
+        </div>
+        <a class="btn btn-principal" href="boutique.html">Voir les produits</a>
+      </div>
+      <ul id="panier-liste" class="panier-liste"></ul>
+      <form id="form-commande" class="form-commande" novalidate>
+        <div id="panier-commande">
+          <h3>Tes informations de livraison</h3>
+          <div class="champs-duo">
+            <label>Prénom<input name="prenom" required autocomplete="given-name"></label>
+            <label>Nom<input name="nom" required autocomplete="family-name"></label>
+          </div>
+          <label>Téléphone<input name="telephone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="77 123 45 67"></label>
+          <label>E-mail (facultatif)<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="ex : awa@gmail.com"></label>
+          <label class="case-promos"><input type="checkbox" name="promos">Je veux recevoir les promos et nouveautés de SORETOUL MARKET</label>
+          <label>Adresse de livraison<input name="adresse" required autocomplete="street-address" placeholder="Quartier, rue, point de repère"></label>
+          <label>Zone de livraison<select id="cmd-zone" name="zone" required></select></label>
+          <fieldset class="paiements">
+            <legend>Paiement</legend>
+            <label><input type="radio" name="paiement" value="Paiement à la livraison" checked>À la livraison</label>
+            <label><input type="radio" name="paiement" value="Wave">Wave</label>
+            <label><input type="radio" name="paiement" value="Orange Money">Orange Money</label>
+          </fieldset>
+          <p id="note-regions" class="note" hidden>${icone("info")}Pour les régions, le paiement se fait avant l'envoi. Les frais de transport te seront confirmés sur WhatsApp.</p>
+          <label>Note (facultatif)<input name="note" placeholder="Ex : livrer après 18h"></label>
+          <dl class="totaux">
+            <div><dt>Articles</dt><dd id="total-articles">0 F</dd></div>
+            <div><dt>Livraison</dt><dd id="total-livraison">—</dd></div>
+            <div class="total"><dt>Total</dt><dd id="total-general">0 F</dd></div>
+          </dl>
+          <p id="erreur-commande" class="erreur-form" role="alert" hidden></p>
+          <button class="btn btn-whatsapp btn-large" type="submit">${icone("whatsapp")}Commander sur WhatsApp</button>
+          <p class="aide-commande">Ton message sera prêt dans WhatsApp, tu n'as plus qu'à l'envoyer.</p>
+        </div>
+      </form>
+    </div>
+  </aside>`;
+
+  /* ---------- Pied de page ---------- */
+  const pied = `
+  <footer class="pied">
+    <div class="conteneur pied-grille">
+      <div>
+        <a class="marque marque-blanche" href="index.html"><img src="images/logo-icone-blanc.png" alt="" width="52" height="44"><span>SORETOUL<small>MARKET</small></span></a>
+        <p class="pied-texte">L'hygiène dentaire moderne, livrée chez toi partout au Sénégal.</p>
+        <div class="reseaux">
+          <a data-lien="tiktok" target="_blank" rel="noopener" aria-label="TikTok">${icone("tiktok")}</a>
+          <a data-lien="instagram" target="_blank" rel="noopener" aria-label="Instagram">${icone("instagram")}</a>
+          <a data-lien="whatsapp" target="_blank" rel="noopener" aria-label="WhatsApp">${icone("whatsapp")}</a>
+        </div>
+      </div>
+      <div><h3>Navigation</h3><ul>${PAGES_MENU.map(function (p) { return '<li><a href="' + p.lien + '">' + p.nom + "</a></li>"; }).join("")}</ul></div>
+      <div><h3>Contact</h3><ul class="pied-contact">
+        <li>${icone("telephone")}<a data-lien="telephone"><span data-texte="telephone"></span></a></li>
+        <li>${icone("lieu")}<span data-texte="adresse"></span></li>
+        <li>${icone("horloge")}<span data-texte="horaires"></span></li></ul></div>
+    </div>
+    <p class="pied-bas">© 2026 SORETOUL MARKET - Tous droits réservés</p>
+  </footer>
+  <a class="wa-flottant" data-lien="whatsapp" target="_blank" rel="noopener" aria-label="Nous écrire sur WhatsApp">${icone("whatsapp")}</a>`;
+
+  document.body.insertAdjacentHTML("afterbegin", entete);
+  document.body.insertAdjacentHTML("beforeend", tiroir + pied);
+  remplirInfos();
+
+  /* ---------- Recherche : ouverture + suggestions instantanées ---------- */
+  const barre = document.getElementById("barre-recherche");
+  const loupe = document.querySelector(".bouton-recherche");
+  const champ = barre.querySelector("input");
+  const listeSugg = barre.querySelector(".suggestions");
+  function ouvrirRecherche(ouvert) {
+    barre.hidden = !ouvert;
+    loupe.setAttribute("aria-expanded", ouvert ? "true" : "false");
+    loupe.innerHTML = icone(ouvert ? "fermer" : "recherche");
+    if (ouvert) champ.focus();
+  }
+  loupe.addEventListener("click", function () { ouvrirRecherche(barre.hidden); });
+  // Retire les accents pour que « sterilisateur » trouve « Stérilisateur »
+  function simplifier(t) { return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+  champ.addEventListener("input", function () {
+    const q = simplifier(champ.value.trim());
+    if (q.length < 2 || typeof CATALOGUE === "undefined") { listeSugg.innerHTML = ""; return; }
+    const trouves = CATALOGUE.filter(function (p) { return simplifier(p.nom + " " + (p.resume || "")).includes(q); }).slice(0, 5);
+    listeSugg.innerHTML = trouves.length ? trouves.map(function (p) {
+      return '<li><a href="produit.html?p=' + encodeURIComponent(p.slug) + '"><img src="' + echapper(p.image) + '" alt="" width="44" height="44"><span>' + echapper(p.nom) + "</span><b>" + formaterPrix(p.prix) + "</b></a></li>";
+    }).join("") : '<li class="aucun">Aucun produit trouvé.</li>';
+  });
+
+  /* ---------- Menu burger ---------- */
+  const menu = document.getElementById("menu-mobile");
+  const bouton = document.querySelector(".bouton-menu");
+  function basculer(ouvert) {
+    document.body.classList.toggle("menu-ouvert", ouvert);
+    menu.setAttribute("aria-hidden", ouvert ? "false" : "true");
+    bouton.setAttribute("aria-expanded", ouvert ? "true" : "false");
+    bouton.innerHTML = icone(ouvert ? "fermer" : "menu");
+  }
+  bouton.addEventListener("click", function () { basculer(!document.body.classList.contains("menu-ouvert")); });
+  menu.addEventListener("click", function (e) { if (e.target.closest("a")) basculer(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { basculer(false); ouvrirRecherche(false); } });
+})();

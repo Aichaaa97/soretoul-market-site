@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Utilisation · SORETOUL MARKET</title>
+  <meta name="description" content="Merci pour ta commande ! Une courte vidéo et des étapes simples pour bien utiliser ton hydropulseur, ta brosse électrique, ton gratte-langue et tous tes produits SORETOUL MARKET.">
+  <meta name="theme-color" content="#0D2B8B">
+  <!-- Aperçu quand le lien est partagé sur WhatsApp -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SORETOUL MARKET">
+  <meta property="og:title" content="Comment utiliser tes produits · SORETOUL MARKET">
+  <meta property="og:description" content="Vidéos et étapes simples pour bien utiliser tes produits.">
+  <meta property="og:image" content="images/logo.png">
+  <link rel="icon" type="image/png" href="images/logo-icone.png">
+  <link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="guides">
+<!-- En-tête, menu, panier et pied de page : ajoutés par js/gabarit.js -->
+
+<main>
+  <!-- Bandeau du haut. C'est la page qu'ouvre le QR code de la carte de remerciement. -->
+  <section class="page-tete">
+    <div class="conteneur">
+      <p class="hero-sur">Utilisation</p>
+      <h1>Comment bien <em>utiliser</em> tes produits</h1>
+      <p>Merci pour ta commande&nbsp;! Choisis ton produit&nbsp;: une courte vidéo et des étapes simples.</p>
+    </div>
+  </section>
+
+  <!-- Pastilles des produits (restent en haut pendant qu'on descend) -->
+  <nav class="guides-choix" aria-label="Choisis ton produit">
+    <div class="conteneur guides-choix-liste" data-guides-choix></div>
+  </nav>
+
+  <!-- Les guides : remplis par js/guides.js à partir de js/guides-data.js -->
+  <div class="conteneur" data-guides></div>
+
+  <!-- Besoin d'aide -->
+  <section class="conteneur section">
+    <div class="aide-wa">
+      <span class="avis-ecrire-icone" data-icone="whatsapp"></span>
+      <div>
+        <h2>Tu bloques sur une étape&nbsp;?</h2>
+        <p>Écris-nous sur WhatsApp, on t'explique avec plaisir (tous les jours de 10h à 22h).</p>
+      </div>
+      <a class="btn btn-whatsapp" data-lien="whatsapp" data-message="Bonjour SORETOUL MARKET, j'ai une question sur l'utilisation de mon produit : " target="_blank" rel="noopener"><span data-icone="whatsapp"></span>Poser ma question</a>
+    </div>
+  </section>
+</main>
+
+<script src="js/infos.js"></script>
+<script src="js/catalogue.js"></script>
+<script src="js/config.js"></script>
+<script src="js/base-donnees.js"></script>
+<script src="js/gabarit.js"></script>
+<script src="js/produits-ui.js"></script>
+<script src="js/panier.js"></script>
+<script src="js/guides-data.js"></script>
+<script src="js/guides.js"></script>
+</body>
+</html>

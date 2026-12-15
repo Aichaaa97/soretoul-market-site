@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Boutique · SORETOUL MARKET</title>
+  <meta name="description" content="Tous nos produits : packs d'hygiène dentaire, hydropulseur, brosse électrique, gratte-langue, masseur chauffant, lampe LED. Livraison partout au Sénégal.">
+  <meta name="theme-color" content="#0D2B8B">
+  <link rel="icon" type="image/png" href="images/logo-icone.png">
+  <link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="boutique">
+<!-- En-tête, menu, panier et pied de page : ajoutés par js/gabarit.js -->
+
+<main class="conteneur page-boutique">
+  <div class="boutique-tete">
+    <h1>La <em>boutique</em></h1>
+    <p>Hygiène dentaire, bien-être et maison. Livraison partout au Sénégal.</p>
+  </div>
+
+  <!-- Recherche : marche aussi depuis la loupe de l'en-tête (boutique.html?q=…) -->
+  <form class="recherche boutique-recherche" role="search" data-boutique-recherche>
+    <span data-icone="recherche"></span>
+    <input type="search" name="q" placeholder="Rechercher (hydropulseur, masseur…)" aria-label="Rechercher un produit" autocomplete="off">
+  </form>
+
+  <!-- Filtres par catégorie (boutique.html?cat=packs) -->
+  <div class="filtres" role="group" aria-label="Catégories" data-filtres></div>
+
+  <div class="boutique-barre">
+    <p data-nombre aria-live="polite"></p>
+    <label>Trier
+      <select data-tri>
+        <option value="">Nos conseils</option>
+        <option value="prix-bas">Prix : du moins cher</option>
+        <option value="prix-haut">Prix : du plus cher</option>
+      </select>
+    </label>
+  </div>
+
+  <!-- Les produits : remplis par js/boutique.js -->
+  <div class="grille grille-boutique" data-boutique></div>
+
+  <div class="favoris-vide" data-boutique-vide hidden>
+    <span class="favoris-vide-coeur" data-icone="recherche"></span>
+    <p>Aucun produit trouvé.</p>
+    <p class="note-vide">Tu cherches quelque chose de précis&nbsp;? Demande-nous, on peut peut-être te le trouver.</p>
+    <a class="btn btn-whatsapp" data-lien="whatsapp" data-message="Bonjour SORETOUL MARKET, je cherche : " target="_blank" rel="noopener"><span data-icone="whatsapp"></span>Demander sur WhatsApp</a>
+  </div>
+</main>
+
+<script src="js/infos.js"></script>
+<script src="js/catalogue.js"></script>
+<script src="js/config.js"></script>
+<script src="js/base-donnees.js"></script>
+<script src="js/gabarit.js"></script>
+<script src="js/produits-ui.js"></script>
+<script src="js/panier.js"></script>
+<script src="js/favoris.js"></script>
+<script src="js/boutique.js"></script>
+</body>
+</html>

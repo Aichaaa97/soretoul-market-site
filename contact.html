@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Contact · SORETOUL MARKET</title>
+  <meta name="description" content="Contacte SORETOUL MARKET sur WhatsApp ou par téléphone, tous les jours de 10h à 22h. Rufisque, près de l'hôpital Youssou Mbargane.">
+  <meta name="theme-color" content="#0D2B8B">
+  <link rel="icon" type="image/png" href="images/logo-icone.png">
+  <link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="contact">
+<!-- En-tête, menu, panier et pied de page : ajoutés par js/gabarit.js -->
+
+<main>
+  <section class="page-tete">
+    <div class="conteneur">
+      <p class="hero-sur">Contact</p>
+      <h1>On est là pour <em>toi</em></h1>
+      <p>Une question, une commande, un souci&nbsp;? Le plus rapide, c'est WhatsApp.</p>
+    </div>
+  </section>
+
+  <!-- Les moyens de nous joindre (numéro, adresse, horaires : js/infos.js) -->
+  <section class="conteneur section">
+    <div class="contacts">
+      <article class="contact-carte contact-wa">
+        <span data-icone="whatsapp"></span>
+        <h2>WhatsApp</h2>
+        <p>Réponse rapide, tous les jours.</p>
+        <a class="btn btn-whatsapp" data-lien="whatsapp" data-message="Bonjour SORETOUL MARKET, " target="_blank" rel="noopener"><span data-icone="whatsapp"></span>Écrire sur WhatsApp</a>
+      </article>
+      <article class="contact-carte">
+        <span data-icone="telephone"></span>
+        <h2>Téléphone</h2>
+        <p data-texte="telephone"></p>
+        <a class="btn btn-principal" data-lien="telephone"><span data-icone="telephone"></span>Appeler</a>
+      </article>
+      <article class="contact-carte">
+        <span data-icone="lieu"></span>
+        <h2>Adresse</h2>
+        <p data-texte="adresse"></p>
+        <a class="lien-guide" href="https://www.google.com/maps/search/?api=1&query=H%C3%B4pital+Youssou+Mbargane+Rufisque" target="_blank" rel="noopener">Voir sur la carte <span data-icone="fleche"></span></a>
+      </article>
+      <article class="contact-carte">
+        <span data-icone="horloge"></span>
+        <h2>Horaires</h2>
+        <p data-texte="horaires"></p>
+        <div class="reseaux reseaux-bleus">
+          <a data-lien="tiktok" target="_blank" rel="noopener" aria-label="TikTok"><span data-icone="tiktok"></span></a>
+          <a data-lien="instagram" target="_blank" rel="noopener" aria-label="Instagram"><span data-icone="instagram"></span></a>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Message : le texte est préparé dans WhatsApp, il reste juste à l'envoyer -->
+  <section class="conteneur section">
+    <div class="contact-duo">
+      <form class="form-contact" data-form-contact novalidate>
+        <h2>Envoie-nous un <em>message</em></h2>
+        <label>Ton prénom<input name="prenom" required autocomplete="given-name"></label>
+        <label>C'est à propos de…
+          <select name="sujet">
+            <option>Une question sur un produit</option>
+            <option>Ma commande en cours</option>
+            <option>Un souci avec mon produit (garantie)</option>
+            <option>Autre chose</option>
+          </select>
+        </label>
+        <label>Ton message<textarea name="message" rows="4" required placeholder="Écris ta question ici…"></textarea></label>
+        <p class="erreur-form" data-erreur hidden>Merci d'écrire ton prénom et ton message.</p>
+        <button class="btn btn-whatsapp btn-large" type="submit"><span data-icone="whatsapp"></span>Envoyer sur WhatsApp</button>
+        <p class="aide-commande">Ton message sera prêt dans WhatsApp, tu n'as plus qu'à l'envoyer.</p>
+      </form>
+
+      <!-- Questions fréquentes : ✏️ modifie les réponses ici -->
+      <div class="faq">
+        <h2>Questions <em>fréquentes</em></h2>
+        <details open>
+          <summary>Comment commander&nbsp;?</summary>
+          <p>Ajoute tes produits au panier, remplis ton adresse et touche «&nbsp;Commander sur WhatsApp&nbsp;». Ta commande est déjà écrite : tu n'as plus qu'à l'envoyer. Tu peux aussi nous écrire directement sur WhatsApp.</p>
+        </details>
+        <details>
+          <summary>Combien coûte la livraison&nbsp;?</summary>
+          <ul class="faq-zones" data-zones></ul>
+        </details>
+        <details>
+          <summary>Comment payer&nbsp;?</summary>
+          <p>À Rufisque et à Dakar : paiement à la livraison (espèces), Wave ou Orange Money. Pour les régions, le paiement se fait avant l'envoi.</p>
+        </details>
+        <details>
+          <summary>Que faire si mon produit a un souci&nbsp;?</summary>
+          <p>Tu as une <b>garantie de 7 jours</b>. Écris-nous sur WhatsApp avec une photo ou une petite vidéo du problème, et on trouve une solution ensemble.</p>
+        </details>
+        <details>
+          <summary>Comment utiliser mon produit&nbsp;?</summary>
+          <p>Chaque produit a sa vidéo et ses étapes simples sur la page <a href="guides.html">Utilisation</a>.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="js/infos.js"></script>
+<script src="js/catalogue.js"></script>
+<script src="js/config.js"></script>
+<script src="js/base-donnees.js"></script>
+<script src="js/gabarit.js"></script>
+<script src="js/produits-ui.js"></script>
+<script src="js/panier.js"></script>
+<script>
+  /* Frais de livraison (repris de js/infos.js) + formulaire → WhatsApp */
+  (function () {
+    document.querySelector("[data-zones]").innerHTML = ZONES_LIVRAISON.map(function (z) {
+      return "<li><span>" + echapper(z.nom) + "</span><b>" + (z.frais === null ? "à confirmer" : formaterPrix(z.frais)) + "</b></li>";
+    }).join("");
+
+    const form = document.querySelector("[data-form-contact]");
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      const prenom = form.prenom.value.trim(), message = form.message.value.trim();
+      form.querySelector("[data-erreur]").hidden = !!(prenom && message);
+      if (!prenom || !message) return;
+      const texte = "Bonjour SORETOUL MARKET, je suis " + prenom + ".\n" + form.sujet.value + " :\n" + message;
+      window.open(lienWhatsApp(texte), "_blank", "noopener");
+    });
+  })();
+</script>
+</body>
+</html>

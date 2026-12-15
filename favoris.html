@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mes favoris · SORETOUL MARKET</title>
+  <meta name="description" content="Les produits que tu as gardés en favoris sur SORETOUL MARKET.">
+  <meta name="theme-color" content="#0D2B8B">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="images/logo-icone.png">
+  <link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="favoris">
+<!-- En-tête, menu, panier et pied de page : ajoutés par js/gabarit.js -->
+
+<main class="conteneur section page-favoris">
+  <div class="section-tete">
+    <h1>Mes <em>favoris</em></h1>
+  </div>
+  <p class="favoris-aide">Touche le petit cœur ♡ sur une photo pour garder un produit ici.</p>
+
+  <!-- Rempli par le petit script en bas de page -->
+  <div class="grille" data-favoris-liste></div>
+
+  <!-- Quand il n'y a encore aucun favori -->
+  <div class="favoris-vide" data-favoris-vide hidden>
+    <span class="favoris-vide-coeur" data-icone="coeur"></span>
+    <p>Tu n'as pas encore de favoris.</p>
+    <a class="btn btn-principal" href="boutique.html">Voir nos produits</a>
+  </div>
+</main>
+
+<script src="js/infos.js"></script>
+<script src="js/catalogue.js"></script>
+<script src="js/config.js"></script>
+<script src="js/base-donnees.js"></script>
+<script src="js/gabarit.js"></script>
+<script src="js/produits-ui.js"></script>
+<script src="js/panier.js"></script>
+<script src="js/favoris.js"></script>
+<script>
+  /* Affiche les produits mis en favoris (et les retire dès qu'on enlève le cœur) */
+  (function () {
+    const zone = document.querySelector("[data-favoris-liste]");
+    const vide = document.querySelector("[data-favoris-vide]");
+    function dessiner() {
+      const produits = Favoris.lire().map(trouverProduit).filter(function (p) { return p && p.prix; });
+      zone.innerHTML = produits.map(function (p) { return carteProduit(p, { pack: p.categorie === "packs" }); }).join("");
+      vide.hidden = produits.length > 0;
+    }
+    dessiner();
+    document.addEventListener("favoris:maj", dessiner);
+  })();
+</script>
+</body>
+</html>

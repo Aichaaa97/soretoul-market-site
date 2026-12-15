@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Produit · SORETOUL MARKET</title>
+  <meta name="description" content="Hygiène dentaire et bien-être, livrés partout au Sénégal. Paiement à la livraison, Wave ou Orange Money.">
+  <meta name="theme-color" content="#0D2B8B">
+  <link rel="icon" type="image/png" href="images/logo-icone.png">
+  <link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="boutique">
+<!-- En-tête, menu, panier et pied de page : ajoutés par js/gabarit.js -->
+
+<main class="conteneur page-produit">
+  <!-- Tout le contenu est rempli par js/produit.js selon ?p=… dans l'adresse
+       (ex. produit.html?p=pack-complet) -->
+  <nav class="fil" aria-label="Vous êtes ici" data-fil></nav>
+  <div class="fiche" data-fiche>
+    <p class="chargement">Chargement…</p>
+  </div>
+
+  <!-- Complète ta routine : d'autres produits -->
+  <section class="section" aria-labelledby="titre-routine" data-routine-zone hidden>
+    <div class="section-tete">
+      <h2 id="titre-routine">Complète ta <em>routine</em></h2>
+      <a href="boutique.html">Tout voir</a>
+    </div>
+    <div class="grille" data-routine></div>
+  </section>
+</main>
+
+<!-- Barre fixe en bas (téléphone) : prix + Ajouter au panier, toujours visible -->
+<div class="barre-achat" data-barre-achat hidden></div>
+
+<script src="js/infos.js"></script>
+<script src="js/catalogue.js"></script>
+<script src="js/config.js"></script>
+<script src="js/base-donnees.js"></script>
+<script src="js/gabarit.js"></script>
+<script src="js/produits-ui.js"></script>
+<script src="js/panier.js"></script>
+<script src="js/favoris.js"></script>
+<script src="js/produit.js"></script>
+</body>
+</html>

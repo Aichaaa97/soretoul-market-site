@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Admin · SORETOUL MARKET</title>
+  <meta name="theme-color" content="#0D2B8B">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="images/logo-icone.png">
+  <link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body class="page-admin">
+<!-- Page réservée à l'administratrice : pas d'en-tête de boutique ni de panier. -->
+
+<header class="admin-entete">
+  <div class="conteneur admin-entete-ligne">
+    <a class="marque" href="index.html"><img src="images/logo-icone.png" alt="" width="52" height="44"><span>SORETOUL<small>ADMIN</small></span></a>
+    <div class="admin-entete-actions">
+      <a class="btn btn-contour" href="index.html" target="_blank" rel="noopener">Voir le site</a>
+      <button class="btn btn-contour" type="button" data-deconnexion hidden>Se déconnecter</button>
+    </div>
+  </div>
+</header>
+
+<main class="conteneur admin">
+  <!-- Aperçu : tant que js/config.js est vide -->
+  <p class="bandeau-apercu" data-apercu hidden>
+    <span data-icone="info"></span>
+    <span><b>Aperçu avec des données d'exemple.</b> Ta vraie page Admin marchera dès que la base sera branchée (js/config.js). Les boutons marchent ici, mais rien n'est enregistré.</span>
+  </p>
+
+  <!-- ========== Connexion ========== -->
+  <section class="compte-carte compte-seule" data-vue="connexion" hidden>
+    <form class="form-contact" data-form="connexion" novalidate>
+      <h1>Espace <em>admin</em></h1>
+      <label>E-mail<input name="email" type="email" required autocomplete="email"></label>
+      <label>Mot de passe<input name="mdp" type="password" required autocomplete="current-password"></label>
+      <p class="erreur-form" data-message hidden></p>
+      <button class="btn btn-principal btn-large" type="submit">Se connecter</button>
+    </form>
+  </section>
+
+  <section class="compte-carte compte-seule" data-vue="refuse" hidden>
+    <h1>Accès <em>réservé</em></h1>
+    <p>Ce compte n'est pas administrateur. Pour devenir admin, suis la dernière étape du fichier <b>supabase/01_installation_soretoul.sql</b>.</p>
+  </section>
+
+  <!-- ========== Tableau de bord ========== -->
+  <section data-vue="admin" hidden>
+    <nav class="admin-onglets" role="tablist" aria-label="Sections">
+      <button type="button" role="tab" data-onglet="bord" aria-selected="true"><span data-icone="accueil"></span>Tableau de bord</button>
+      <button type="button" role="tab" data-onglet="commandes" aria-selected="false"><span data-icone="livraison"></span>Commandes <b class="compteur-onglet" data-nb-attente hidden></b></button>
+      <button type="button" role="tab" data-onglet="produits" aria-selected="false"><span data-icone="boutique"></span>Produits &amp; stock</button>
+      <button type="button" role="tab" data-onglet="clients" aria-selected="false"><span data-icone="compte"></span>Clients</button>
+    </nav>
+
+    <!-- 1. Tableau de bord -->
+    <div class="admin-panneau" data-panneau="bord">
+      <div class="admin-periode">
+        <label for="periode">Période</label>
+        <select id="periode" data-periode>
+          <option value="jour">Aujourd'hui</option>
+          <option value="semaine">Cette semaine</option>
+          <option value="mois" selected>Ce mois-ci</option>
+          <option value="annee">Cette année</option>
+        </select>
+        <p class="admin-aide" data-tuiles-periode></p>
+      </div>
+      <div class="tuiles" data-tuiles></div>
+
+      <!-- Ma caisse : ne dépend pas de la période -->
+      <article class="admin-carte carte-caisse">
+        <div class="caisse-tete">
+          <div>
+            <h2>Ma caisse</h2>
+            <p class="admin-aide">L'argent que tu devrais avoir (espèces + Wave + Orange Money). Ne dépend pas de la période choisie.</p>
+          </div>
+          <p class="caisse-solde" data-caisse-solde>—</p>
+        </div>
+        <ul class="caisse-calcul" data-caisse-calcul></ul>
+        <p class="caisse-reverser" data-caisse-reverser hidden></p>
+        <div class="caisse-actions">
+          <button class="btn btn-contour" type="button" data-ouvrir-caisse="mouvement">Noter une sortie ou une entrée</button>
+          <button class="btn btn-contour" type="button" data-ouvrir-caisse="recompter">J'ai compté ma caisse</button>
+        </div>
+        <form class="form-admin" data-form-caisse="mouvement" hidden>
+          <label>Quoi ?
+            <select name="type">
+              <option value="ACHAT">Achat de marchandise (−)</option>
+              <option value="DEPENSE">Dépense : transport, pub, crédit… (−)</option>
+              <option value="REVERSEMENT">Argent donné au partenaire (−)</option>
+              <option value="RETRAIT">Retrait pour moi (−)</option>
+              <option value="APPORT">Argent ajouté dans la caisse (+)</option>
+            </select>
+          </label>
+          <label>Montant (F)<input name="montant" type="number" min="1" step="1" inputmode="numeric" required></label>
+          <label>Date<input name="date" type="date" required></label>
+          <label>Remarque (facultatif)<input name="remarque" maxlength="200" placeholder="ex : 50 sachets"></label>
+          <div class="form-admin-actions">
+            <button class="btn btn-principal" type="submit">Enregistrer</button>
+            <button class="btn btn-contour" type="button" data-fermer-form>Fermer</button>
+          </div>
+        </form>
+        <form class="form-admin" data-form-caisse="recompter" hidden>
+          <p class="admin-aide form-admin-large">Tu as compté tout ton argent (espèces + Wave + Orange Money) ? Tape le total : ta caisse repart de ce montant à partir de maintenant.</p>
+          <label>Argent compté (F)<input name="montant" type="number" min="0" step="1" inputmode="numeric" required></label>
+          <label>Remarque (facultatif)<input name="remarque" maxlength="200" placeholder="ex : comptée le soir"></label>
+          <div class="form-admin-actions">
+            <button class="btn btn-principal" type="submit">Enregistrer</button>
+            <button class="btn btn-contour" type="button" data-fermer-form>Fermer</button>
+          </div>
+        </form>
+        <details class="caisse-historique">
+          <summary>Derniers mouvements de caisse</summary>
+          <ul data-caisse-mouvements></ul>
+        </details>
+      </article>
+      <div class="admin-duo">
+        <article class="admin-carte">
+          <h2 data-titre-graphe>Mon CA & commissions</h2>
+          <p class="admin-aide">Tes produits au prix de vente + ta commission sur chaque produit partenaire. Commandes livrées, sans les frais de livraison.</p>
+          <div class="graphe" data-graphe></div>
+          <details class="graphe-tableau"><summary>Voir les chiffres</summary><table data-graphe-tableau></table></details>
+        </article>
+        <article class="admin-carte">
+          <h2 data-titre-top>Les plus vendus</h2>
+          <ol class="top-produits" data-top></ol>
+          <h2 class="admin-titre-espace" data-titre-partenaires>Produits partenaires</h2>
+          <ul class="bilan-partenaires" data-partenaires></ul>
+          <h2 class="admin-titre-espace">Stock à surveiller <small>(tes produits)</small></h2>
+          <ul class="alertes-stock" data-alertes></ul>
+        </article>
+      </div>
+    </div>
+
+    <!-- 2. Commandes -->
+    <div class="admin-panneau" data-panneau="commandes" hidden>
+      <div class="admin-barre">
+        <div class="filtres filtres-admin" role="group" aria-label="Statut" data-filtre-statut>
+          <button type="button" data-statut="EN_ATTENTE" aria-pressed="true">En attente</button>
+          <button type="button" data-statut="VALIDEE" aria-pressed="false">Livrées</button>
+          <button type="button" data-statut="ANNULEE" aria-pressed="false">Annulées</button>
+          <button type="button" data-statut="" aria-pressed="false">Toutes</button>
+        </div>
+        <input class="admin-recherche" type="search" placeholder="N°, nom ou téléphone" aria-label="Chercher une commande" data-recherche-commande>
+        <button class="btn btn-principal" type="button" data-ouvrir-vente>+ Ajouter une vente</button>
+        <button class="btn btn-contour" type="button" data-export="commandes">Exporter (Excel)</button>
+      </div>
+
+      <!-- Vente faite hors du site (WhatsApp, en main propre…) -->
+      <form class="admin-carte form-vente" data-form-vente hidden>
+        <h2>Ajouter une vente <small>WhatsApp, en main propre…</small></h2>
+        <p class="admin-aide">Pour une vente faite <b>hors du site</b>. Elle est enregistrée comme livrée et encaissée : ton chiffre d'affaires, ta caisse et ton stock sont mis à jour tout de suite.</p>
+        <div class="vente-articles" data-vente-articles></div>
+        <button class="btn btn-contour btn-ajout-ligne" type="button" data-vente-ligne>+ Un autre article</button>
+        <div class="form-admin">
+          <label>Date de la vente<input name="date" type="date" required></label>
+          <label>Paiement
+            <select name="paiement">
+              <option value="ESPECES">Espèces</option>
+              <option value="WAVE">Wave</option>
+              <option value="ORANGE_MONEY">Orange Money</option>
+            </select>
+          </label>
+          <label>Réduction (F)<input name="reduction" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+          <label>Client (facultatif)<input name="nom" maxlength="100" autocomplete="off" placeholder="ex : Awa"></label>
+          <label>Téléphone (facultatif)<input name="telephone" type="tel" inputmode="tel" autocomplete="off" placeholder="ex : 77 123 45 67"></label>
+          <label>Note (facultatif)<input name="note" maxlength="500" autocomplete="off"></label>
+        </div>
+        <p class="vente-total" data-vente-total aria-live="polite"></p>
+        <div class="form-admin-actions">
+          <button class="btn btn-principal" type="submit">Enregistrer la vente</button>
+          <button class="btn btn-contour" type="button" data-fermer-vente>Fermer</button>
+        </div>
+      </form>
+      <div class="liste-commandes" data-liste-commandes></div>
+    </div>
+
+    <!-- 3. Produits & stock -->
+    <div class="admin-panneau" data-panneau="produits" hidden>
+      <p class="admin-aide">Change un prix ou un stock, puis touche <b>Enregistrer</b> : le site est mis à jour tout de suite.</p>
+
+      <h2 class="titre-groupe">Mes produits <small>Soretoul Market</small></h2>
+      <p class="admin-aide">Tout le prix de vente est ton chiffre d'affaires. <b>Coût d'achat</b> = achat + transport par pièce. <b>Emballage &amp; cadeaux</b> = ce que coûte chaque vente en plus (sachet 180 F, sticks offerts…). Le stock et le coût des articles d'un pack se calculent tout seuls. Ces coûts ne sont visibles que par toi.</p>
+      <div class="liste-produits" data-liste-produits></div>
+
+      <h2 class="titre-groupe">Produits partenaires <small>en commission</small></h2>
+      <p class="admin-aide">Ces articles appartiennent à un partenaire. À chaque vente livrée, ta <b>commission</b> va dans ton chiffre d'affaires et le reste est <b>à reverser au partenaire</b>. Le stock est indicatif (articles en dépôt chez toi) : pas d'alerte de stock.</p>
+      <div class="liste-produits" data-liste-partenaires></div>
+    </div>
+
+    <!-- 4. Clients -->
+    <div class="admin-panneau" data-panneau="clients" hidden>
+      <div class="admin-barre">
+        <input class="admin-recherche" type="search" placeholder="Nom, téléphone, quartier ou e-mail" aria-label="Chercher un client" data-recherche-client autocomplete="off">
+        <button class="btn btn-contour" type="button" data-export="clients">Exporter (Excel)</button>
+        <button class="btn btn-contour" type="button" data-export="promos">E-mails promos (Excel)</button>
+      </div>
+      <p class="admin-aide" data-nb-clients aria-live="polite"></p>
+      <p class="admin-aide">Les e-mails viennent du panier (case « promos » cochée) et des comptes clients. « E-mails promos » ne garde que les clients qui ont dit oui : c'est ta liste pour les e-mails marketing.</p>
+      <div class="table-defile"><table class="table-clients" data-table-clients></table></div>
+    </div>
+  </section>
+</main>
+
+<!-- Export : télécharger le fichier ou copier pour Google Sheets -->
+<div class="fenetre-export" data-fenetre-export hidden>
+  <div class="fenetre-export-boite" role="dialog" aria-modal="true" aria-labelledby="titre-export">
+    <h2 id="titre-export" data-export-titre>Exporter</h2>
+    <p class="admin-aide" data-export-resume></p>
+    <div class="fenetre-export-actions">
+      <button class="btn btn-principal" type="button" data-export-telecharger>Télécharger (Excel)</button>
+      <button class="btn btn-contour" type="button" data-export-copier>Copier pour Google Sheets</button>
+    </div>
+    <p class="admin-aide" data-export-note hidden>Dans l'aperçu, le téléchargement est bloqué. Sur ton vrai site, il marchera. Ici, utilise « Copier », puis colle dans ton Google Sheet (case A1).</p>
+    <details class="fenetre-export-texte"><summary>Voir le texte (pour copier à la main)</summary><textarea readonly data-export-texte rows="6"></textarea></details>
+    <button class="btn btn-contour fenetre-export-fermer" type="button" data-export-fermer>Fermer</button>
+  </div>
+</div>
+
+<script src="js/infos.js"></script>
+<script src="js/catalogue.js"></script>
+<script src="js/config.js"></script>
+<script src="js/base-donnees.js"></script>
+<script src="js/produits-ui.js"></script>
+<script src="js/panier.js"></script>
+<script src="js/vendeur/supabase.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>

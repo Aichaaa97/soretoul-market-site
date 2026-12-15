@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mon compte · SORETOUL MARKET</title>
+  <meta name="description" content="Ton espace client SORETOUL MARKET : suis tes commandes et garde tes informations de livraison.">
+  <meta name="theme-color" content="#0D2B8B">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="images/logo-icone.png">
+  <link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="compte">
+<!-- En-tête, menu, panier et pied de page : ajoutés par js/gabarit.js -->
+
+<main class="conteneur page-compte">
+  <!-- Aperçu : affiché tant que la base n'est pas branchée (js/config.js vide) -->
+  <p class="bandeau-apercu" data-apercu hidden>
+    <span data-icone="info"></span>
+    <span><b>Aperçu.</b> L'espace client marchera dès que la base de données sera branchée (js/config.js). Les informations ci-dessous sont des exemples.</span>
+  </p>
+
+  <!-- ========== 1. CONNEXION / INSCRIPTION ========== -->
+  <section class="compte-accueil" data-vue="connexion" hidden>
+    <div class="compte-intro">
+      <h1>Mon <em>compte</em></h1>
+      <p>Pas obligatoire pour commander, mais bien pratique&nbsp;:</p>
+      <ul class="compte-avantages">
+        <li><span data-icone="livraison"></span>Suis tes commandes : en attente, livrée…</li>
+        <li><span data-icone="coche"></span>Tes infos de livraison déjà remplies à chaque commande</li>
+        <li><span data-icone="panier"></span>Recommande en un clic ce que tu as déjà acheté</li>
+      </ul>
+    </div>
+
+    <div class="compte-carte">
+      <div class="onglets" role="tablist">
+        <button type="button" role="tab" data-onglet="se-connecter" aria-selected="true">Se connecter</button>
+        <button type="button" role="tab" data-onglet="inscription" aria-selected="false">Créer un compte</button>
+      </div>
+
+      <!-- Se connecter -->
+      <form class="form-contact" data-form="se-connecter" novalidate>
+        <label>E-mail<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
+        <label>Mot de passe
+          <span class="champ-mdp"><input name="mdp" type="password" required autocomplete="current-password" minlength="6"><button type="button" class="voir-mdp" data-voir-mdp aria-label="Afficher le mot de passe">Voir</button></span>
+        </label>
+        <p class="erreur-form" data-message hidden></p>
+        <button class="btn btn-principal btn-large" type="submit">Se connecter</button>
+        <button class="lien-simple" type="button" data-oubli>Mot de passe oublié&nbsp;?</button>
+      </form>
+
+      <!-- Créer un compte -->
+      <form class="form-contact" data-form="inscription" novalidate hidden>
+        <div class="champs-duo">
+          <label>Prénom<input name="prenom" required autocomplete="given-name"></label>
+          <label>Nom<input name="nom" required autocomplete="family-name"></label>
+        </div>
+        <label>Téléphone (WhatsApp)<input name="telephone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="77 123 45 67"></label>
+        <label>Adresse de livraison<input name="adresse" autocomplete="street-address" placeholder="Quartier, rue, point de repère"></label>
+        <label>Zone de livraison<select name="zone" data-zones></select></label>
+        <label>E-mail<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
+        <label>Mot de passe (6 caractères minimum)
+          <span class="champ-mdp"><input name="mdp" type="password" required autocomplete="new-password" minlength="6"><button type="button" class="voir-mdp" data-voir-mdp aria-label="Afficher le mot de passe">Voir</button></span>
+        </label>
+        <label class="case"><input type="checkbox" name="marketing"> Je veux recevoir les promos et nouveautés</label>
+        <p class="erreur-form" data-message hidden></p>
+        <button class="btn btn-principal btn-large" type="submit">Créer mon compte</button>
+      </form>
+
+      <!-- Mot de passe oublié -->
+      <form class="form-contact" data-form="oubli" novalidate hidden>
+        <h2>Mot de passe oublié</h2>
+        <p class="compte-aide">Écris ton e-mail : on t'envoie un lien pour choisir un nouveau mot de passe.</p>
+        <label>E-mail<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
+        <p class="erreur-form" data-message hidden></p>
+        <button class="btn btn-principal btn-large" type="submit">Recevoir le lien</button>
+        <button class="lien-simple" type="button" data-onglet="se-connecter">← Retour</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ========== 2. NOUVEAU MOT DE PASSE (après le lien reçu par e-mail) ========== -->
+  <section class="compte-carte compte-seule" data-vue="nouveau-mdp" hidden>
+    <form class="form-contact" data-form="nouveau-mdp" novalidate>
+      <h1>Nouveau <em>mot de passe</em></h1>
+      <label>Nouveau mot de passe (6 caractères minimum)<input name="mdp" type="password" required minlength="6" autocomplete="new-password"></label>
+      <p class="erreur-form" data-message hidden></p>
+      <button class="btn btn-principal btn-large" type="submit">Enregistrer</button>
+    </form>
+  </section>
+
+  <!-- ========== 3. ESPACE CLIENT (connecté) ========== -->
+  <section data-vue="espace" hidden>
+    <div class="compte-tete">
+      <div>
+        <h1>Bonjour <em data-prenom></em>&nbsp;👋</h1>
+        <p data-email></p>
+      </div>
+      <div class="compte-actions">
+        <a class="btn btn-principal" href="admin.html" data-lien-admin hidden>Espace admin</a>
+        <button class="btn btn-contour" type="button" data-deconnexion>Se déconnecter</button>
+      </div>
+    </div>
+
+    <div class="compte-grille">
+      <div>
+        <h2>Mes <em>commandes</em></h2>
+        <div class="mes-commandes" data-commandes></div>
+      </div>
+      <aside>
+        <form class="form-contact compte-carte" data-form="profil" novalidate>
+          <h2>Mes <em>infos</em></h2>
+          <p class="compte-aide">Elles remplissent toutes seules le formulaire du panier.</p>
+          <label>Nom complet<input name="nom" required autocomplete="name"></label>
+          <label>Téléphone (WhatsApp)<input name="telephone" type="tel" inputmode="tel" autocomplete="tel"></label>
+          <label>Adresse de livraison<input name="adresse" autocomplete="street-address"></label>
+          <label>Zone de livraison<select name="zone" data-zones></select></label>
+          <label class="case"><input type="checkbox" name="marketing"> Je veux recevoir les promos et nouveautés</label>
+          <p class="erreur-form" data-message hidden></p>
+          <button class="btn btn-principal btn-large" type="submit">Enregistrer</button>
+        </form>
+        <a class="compte-favoris" href="favoris.html"><span data-icone="coeur"></span>Mes favoris <b data-compteur-favoris hidden>0</b></a>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<script src="js/infos.js"></script>
+<script src="js/catalogue.js"></script>
+<script src="js/config.js"></script>
+<script src="js/base-donnees.js"></script>
+<script src="js/gabarit.js"></script>
+<script src="js/produits-ui.js"></script>
+<script src="js/panier.js"></script>
+<script src="js/favoris.js"></script>
+<script src="js/vendeur/supabase.js"></script>
+<script src="js/compte.js"></script>
+</body>
+</html>

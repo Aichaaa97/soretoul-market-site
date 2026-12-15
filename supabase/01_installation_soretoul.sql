@@ -1,0 +1,1014 @@
+-- =====================================================================
+--  SORETOUL MARKET — Script d'installation Supabase (version 4)
+--  À coller en entier dans : Supabase > SQL Editor > New query > Run
+--
+--  Ce script peut être relancé sans danger : il ne supprime aucune donnée,
+--  n'ajoute pas les produits en double et ne remet PAS à zéro les prix
+--  ou les stocks que tu as changés dans ta page Admin.
+--
+--  Il crée :
+--    1. les tables : profils clients, produits, contenu des packs,
+--       zones de livraison, commandes et lignes de commande
+--    2. les automatismes : profil créé à l'inscription, numéro de commande, dates
+--    3. les fonctions sécurisées : passer une commande, valider, annuler, chiffres
+--    4. la sécurité RLS : qui peut lire ou modifier quoi
+--    5. tes produits, tes 4 packs et tes 4 zones de livraison
+--    6. la caisse (mouvements d'argent notés dans l'Admin)
+--
+--  Version 3 : produits PARTENAIRES en commission (Lampe LED, Masseur).
+--    - produit « propre »     : tout le prix de vente est ton chiffre d'affaires
+--    - produit « commission » : tu gardes la commission (2 000 F par vente),
+--                               le reste est « à reverser au partenaire »
+--    - coût de revient de tes produits propres → bénéfice estimé
+--      (coût d'achat + emballage/cadeaux par vente, comme ton Google Sheet)
+--    - réduction accordée au client, notée quand la commande est livrée
+--  Version 4 : ventes faites hors du site (WhatsApp, en main propre)
+--    ajoutées depuis l'Admin, paiement en espèces, et la CAISSE
+--    (argent compté au départ + ventes encaissées + entrées − sorties).
+--  Le coût d'achat et la commission ne sont visibles QUE par l'admin.
+--
+--  Après l'exécution, il reste UNE étape (tout en bas du fichier) :
+--  donner le rôle « admin » à ton compte.
+-- =====================================================================
+
+
+-- ---------------------------------------------------------------------
+-- 1. TABLES
+-- ---------------------------------------------------------------------
+
+-- Profils clients (1 ligne par compte créé sur la page « Mon compte »)
+create table if not exists public.profiles (
+  id                uuid primary key references auth.users(id) on delete cascade,
+  nom               text not null default '',
+  telephone         text,
+  quartier          text,                 -- adresse de livraison habituelle
+  email             text,
+  role              text not null default 'client' check (role in ('client', 'admin')),
+  accepte_marketing boolean not null default false,  -- accord pour recevoir les promos
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now()
+);
+alter table public.profiles add column if not exists zone text;   -- zone de livraison habituelle
+
+-- Produits vendus (articles seuls ET packs)
+create table if not exists public.produits (
+  id            bigint generated always as identity primary key,
+  slug          text not null unique,             -- identifiant court, le même que dans js/catalogue.js
+  nom           text not null,
+  description   text not null default '',
+  prix          integer not null check (prix >= 0),               -- prix de vente en FCFA
+  prix_barre    integer check (prix_barre is null or prix_barre > prix), -- prix barré (« au lieu de »), facultatif
+  stock_restant integer not null default 0 check (stock_restant >= 0),   -- jamais négatif
+  est_pack      boolean not null default false,   -- un pack n'a pas de stock propre (voir pack_composants)
+  image         text,
+  badge         text,                             -- ex : 'Best-seller', 'Le plus complet'
+  guide         text,                             -- ancre de la page Utilisation (guides.html#…)
+  actif         boolean not null default true,    -- false = caché de la boutique sans être supprimé
+  ordre         integer not null default 100,     -- ordre d'affichage (petit = en premier)
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+alter table public.produits add column if not exists categorie text not null default 'hygiene';
+-- 'propre' = ton produit, ton stock ; 'commission' = produit d'un partenaire (dépôt-vente)
+alter table public.produits add column if not exists type_vente text not null default 'propre';
+-- Ce que tu gagnes sur chaque produit partenaire vendu (ex. 2 000 F)
+alter table public.produits add column if not exists commission_unitaire integer;
+-- Ce que te coûte un produit propre (prix d'achat). Vide = pas encore renseigné.
+alter table public.produits add column if not exists cout_achat integer;
+-- Ce que coûte chaque vente en plus de l'article : sachet (180 F), sticks offerts dans les packs…
+alter table public.produits add column if not exists cout_extra integer;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'produits_type_vente_ok') then
+    alter table public.produits add constraint produits_type_vente_ok
+      check (type_vente in ('propre', 'commission'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'produits_commission_ok') then
+    -- Un produit partenaire a toujours une commission, comprise entre 0 et son prix
+    alter table public.produits add constraint produits_commission_ok
+      check (type_vente <> 'commission'
+             or (commission_unitaire is not null and commission_unitaire between 0 and prix));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'produits_cout_ok') then
+    alter table public.produits add constraint produits_cout_ok
+      check (cout_achat is null or cout_achat >= 0);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'produits_cout_extra_ok') then
+    alter table public.produits add constraint produits_cout_extra_ok
+      check (cout_extra is null or cout_extra >= 0);
+  end if;
+end $$;
+
+-- Contenu des packs : quels produits, et combien de chacun
+create table if not exists public.pack_composants (
+  pack_id      bigint not null references public.produits(id) on delete cascade,
+  composant_id bigint not null references public.produits(id) on delete restrict,
+  quantite     integer not null default 1 check (quantite > 0),
+  primary key (pack_id, composant_id),
+  check (pack_id <> composant_id)
+);
+
+-- Zones de livraison (mêmes que dans js/infos.js). frais vide = « à confirmer ».
+create table if not exists public.zones_livraison (
+  id          text primary key,                   -- ex : 'rufisque'
+  nom         text not null,
+  frais       integer check (frais is null or frais >= 0),
+  avant_envoi boolean not null default false,     -- true = paiement avant l'envoi (régions)
+  ordre       integer not null default 100
+);
+
+-- Numéros de commande lisibles : SM-1001, SM-1002, ...
+create sequence if not exists public.commande_numero_seq start 1001;
+
+-- Commandes
+create table if not exists public.commandes (
+  id            uuid primary key default gen_random_uuid(),
+  numero        text not null unique default ('SM-' || nextval('public.commande_numero_seq')),
+  user_id       uuid references public.profiles(id) on delete set null,  -- vide si commande sans compte
+  nom_client    text not null check (char_length(nom_client) between 2 and 100),
+  telephone     text check (telephone ~ '^\+?[0-9]{8,15}$'),
+  adresse       text check (char_length(adresse) between 3 and 300),
+  email         text check (email is null or email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  mode_paiement text not null,   -- LIVRAISON, WAVE, ORANGE_MONEY ou ESPECES (voir plus bas)
+  -- Statuts sans accent en base ; le site affiche « En attente », « Livrée », « Annulée »
+  statut        text not null default 'EN_ATTENTE' check (statut in ('EN_ATTENTE', 'VALIDEE', 'ANNULEE')),
+  total         integer not null default 0 check (total >= 0),  -- articles + livraison, calculé par la base
+  note          text,
+  validee_le    timestamptz,
+  annulee_le    timestamptz,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+alter table public.commandes add column if not exists zone            text;     -- nom de la zone
+alter table public.commandes add column if not exists sous_total      integer not null default 0;  -- articles seuls
+alter table public.commandes add column if not exists frais_livraison integer;  -- vide = à confirmer (régions)
+-- Le client a coché « Je veux recevoir les promos » en commandant (e-mails marketing)
+alter table public.commandes add column if not exists accepte_marketing boolean not null default false;
+-- Réduction accordée au client (ex. 600 F), notée par l'admin quand la commande est livrée
+alter table public.commandes add column if not exists reduction integer not null default 0;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'commandes_reduction_ok') then
+    alter table public.commandes add constraint commandes_reduction_ok check (reduction >= 0);
+  end if;
+end $$;
+-- Version 4 : d'où vient la vente. SITE = panier du site ; MANUEL = vente ajoutée
+-- par toi dans l'Admin (WhatsApp, en main propre…), déjà livrée et encaissée.
+alter table public.commandes add column if not exists canal text not null default 'SITE';
+-- Une vente ajoutée à la main peut ne pas avoir de téléphone ni d'adresse
+alter table public.commandes alter column telephone drop not null;
+alter table public.commandes alter column adresse   drop not null;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'commandes_canal_ok') then
+    alter table public.commandes add constraint commandes_canal_ok check (canal in ('SITE', 'MANUEL'));
+  end if;
+  -- Paiement en espèces accepté (ancienne règle remplacée)
+  if exists (select 1 from pg_constraint where conname = 'commandes_mode_paiement_check') then
+    alter table public.commandes drop constraint commandes_mode_paiement_check;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'commandes_mode_paiement_ok') then
+    alter table public.commandes add constraint commandes_mode_paiement_ok
+      check (mode_paiement in ('LIVRAISON', 'WAVE', 'ORANGE_MONEY', 'ESPECES'));
+  end if;
+end $$;
+
+-- Caisse : chaque mouvement d'argent qui n'est PAS une vente.
+--   DEPART      = argent compté dans la caisse (au départ, ou quand tu recomptes)
+--   APPORT      = argent ajouté (+)
+--   RETRAIT, ACHAT (marchandise), DEPENSE, REVERSEMENT (payé au partenaire) = (−)
+-- Argent en caisse = dernier DEPART + ventes encaissées depuis + apports − sorties.
+create table if not exists public.caisse_mouvements (
+  id         bigint generated always as identity primary key,
+  le         timestamptz not null default now(),
+  type       text not null check (type in ('DEPART', 'APPORT', 'RETRAIT', 'ACHAT', 'DEPENSE', 'REVERSEMENT')),
+  montant    integer not null check (montant >= 0),
+  remarque   text check (remarque is null or char_length(remarque) <= 200),
+  created_at timestamptz not null default now()
+);
+create index if not exists caisse_le_idx on public.caisse_mouvements (le);
+
+-- Lignes de commande (prix copié au moment de l'achat, pour garder l'historique juste)
+create table if not exists public.commande_lignes (
+  id            bigint generated always as identity primary key,
+  commande_id   uuid not null references public.commandes(id) on delete cascade,
+  produit_id    bigint references public.produits(id) on delete set null,
+  nom_produit   text not null,
+  prix_unitaire integer not null check (prix_unitaire >= 0),
+  quantite      integer not null check (quantite between 1 and 50),
+  sous_total    integer generated always as (prix_unitaire * quantite) stored
+);
+
+-- Copie, au moment de l'achat, du type de vente, de la commission et du coût :
+-- si tu changes la commission plus tard, les anciennes ventes restent justes.
+alter table public.commande_lignes add column if not exists type_vente          text;
+alter table public.commande_lignes add column if not exists commission_unitaire integer;
+alter table public.commande_lignes add column if not exists cout_unitaire       integer;
+-- Ta part (chiffre d'affaires Soretoul Market) et la part du partenaire, calculées par la base
+alter table public.commande_lignes add column if not exists part_soretoul integer generated always as (
+  case when type_vente = 'commission' then coalesce(commission_unitaire, 0) * quantite
+       else prix_unitaire * quantite end) stored;
+alter table public.commande_lignes add column if not exists a_reverser integer generated always as (
+  case when type_vente = 'commission' then (prix_unitaire - coalesce(commission_unitaire, 0)) * quantite
+       else 0 end) stored;
+
+create index if not exists commandes_user_idx       on public.commandes (user_id);
+create index if not exists commandes_statut_idx     on public.commandes (statut, created_at desc);
+create index if not exists commandes_date_idx       on public.commandes (created_at desc);
+create index if not exists commandes_telephone_idx  on public.commandes (telephone, created_at desc);
+create index if not exists lignes_commande_idx      on public.commande_lignes (commande_id);
+create index if not exists lignes_produit_idx       on public.commande_lignes (produit_id);
+create index if not exists pack_composants_comp_idx on public.pack_composants (composant_id);
+
+
+-- ---------------------------------------------------------------------
+-- 2. AUTOMATISMES (triggers)
+-- ---------------------------------------------------------------------
+
+-- Met à jour la colonne updated_at à chaque modification
+create or replace function public.maj_updated_at()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+
+drop trigger if exists profiles_updated_at  on public.profiles;
+drop trigger if exists produits_updated_at  on public.produits;
+drop trigger if exists commandes_updated_at on public.commandes;
+create trigger profiles_updated_at  before update on public.profiles  for each row execute function public.maj_updated_at();
+create trigger produits_updated_at  before update on public.produits  for each row execute function public.maj_updated_at();
+create trigger commandes_updated_at before update on public.commandes for each row execute function public.maj_updated_at();
+
+-- Crée automatiquement le profil quand quelqu'un s'inscrit.
+-- La page « Mon compte » envoie nom, téléphone, quartier, zone et
+-- accepte_marketing dans options.data de supabase.auth.signUp().
+create or replace function public.creer_profil_nouvel_utilisateur()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.profiles (id, nom, telephone, quartier, zone, email, accepte_marketing)
+  values (
+    new.id,
+    left(coalesce(new.raw_user_meta_data ->> 'nom', ''), 100),
+    left(new.raw_user_meta_data ->> 'telephone', 20),
+    left(new.raw_user_meta_data ->> 'quartier', 200),
+    left(new.raw_user_meta_data ->> 'zone', 40),
+    new.email,
+    coalesce(new.raw_user_meta_data ->> 'accepte_marketing', 'false') = 'true'
+  )
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.creer_profil_nouvel_utilisateur();
+
+-- Si un client change son e-mail de connexion, son profil suit
+create or replace function public.synchroniser_email_profil()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  update public.profiles set email = new.email where id = new.id;
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_email_updated on auth.users;
+create trigger on_auth_user_email_updated
+  after update of email on auth.users
+  for each row execute function public.synchroniser_email_profil();
+
+
+-- ---------------------------------------------------------------------
+-- 3. FONCTIONS (appelées par le site)
+-- ---------------------------------------------------------------------
+
+-- Vrai si l'utilisateur connecté est administrateur.
+-- « security definer » : la fonction lit profiles sans être bloquée par RLS.
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.profiles
+    where id = (select auth.uid()) and role = 'admin'
+  );
+$$;
+
+-- Stock réellement disponible d'un produit.
+-- Pour un pack : nombre de packs réalisables avec le stock de ses composants
+-- (ex. Pack Complet limité par le stérilisateur).
+create or replace function public.stock_disponible(p_produit_id bigint)
+returns integer language sql stable security definer set search_path = '' as $$
+  select case
+    when p.est_pack then coalesce((
+      select min(c.stock_restant / pc.quantite)
+      from public.pack_composants pc
+      join public.produits c on c.id = pc.composant_id
+      where pc.pack_id = p.id), 0)
+    else p.stock_restant
+  end
+  from public.produits p
+  where p.id = p_produit_id;
+$$;
+
+-- Coût de revient d'un produit propre, pour UNE vente :
+--   article seul : coût d'achat (achat + transport) + emballage/cadeaux
+--   pack         : coûts d'achat des articles du pack + emballage/cadeaux du pack
+-- Vide si un coût d'achat n'est pas encore renseigné.
+create or replace function public.cout_revient(p_produit_id bigint)
+returns integer language sql stable security definer set search_path = '' as $$
+  select case
+    when p.type_vente = 'commission' then null
+    when p.est_pack then (
+      select case when count(*) = 0 or bool_or(c.cout_achat is null) then null
+                  else sum(c.cout_achat * pc.quantite)::integer + coalesce(p.cout_extra, 0) end
+      from public.pack_composants pc
+      join public.produits c on c.id = pc.composant_id
+      where pc.pack_id = p.id)
+    when p.cout_achat is null then null
+    else p.cout_achat + coalesce(p.cout_extra, 0)
+  end
+  from public.produits p
+  where p.id = p_produit_id;
+$$;
+
+-- Vue lue par la boutique : produits actifs + stock disponible (packs compris).
+-- Le site y lit les prix et les stocks à jour ; les photos et les textes
+-- restent dans js/catalogue.js.
+drop view if exists public.catalogue;
+create view public.catalogue with (security_invoker = true) as
+select p.id, p.slug, p.nom, p.description, p.prix, p.prix_barre, p.image, p.badge,
+       p.guide, p.est_pack, p.categorie, p.ordre, p.type_vente,
+       public.stock_disponible(p.id) as stock_disponible
+from public.produits p
+where p.actif;
+
+-- Interne : quantités à retirer du stock pour une commande (packs éclatés)
+create or replace function public.besoins_stock(p_commande_id uuid)
+returns table (produit_id bigint, qte integer)
+language sql stable security definer set search_path = '' as $$
+  select coalesce(pc.composant_id, l.produit_id) as produit_id,
+         sum(l.quantite * coalesce(pc.quantite, 1))::integer as qte
+  from public.commande_lignes l
+  join public.produits p on p.id = l.produit_id
+  left join public.pack_composants pc on pc.pack_id = p.id and p.est_pack
+  where l.commande_id = p_commande_id
+  group by 1
+  order by 1;
+$$;
+
+-- Interne : ajoute les articles à une commande (prix relus dans la base,
+-- stock vérifié). Sert au panier du site ET aux ventes ajoutées dans l'Admin.
+-- Rend {"sous_total": …, "lignes": [...]}.
+create or replace function public.ajouter_lignes(p_commande_id uuid, p_articles jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_art    record;
+  v_prod   public.produits;
+  v_stock  integer;
+  v_st     integer := 0;
+  v_lignes jsonb := '[]'::jsonb;
+begin
+  if p_articles is null or jsonb_typeof(p_articles) <> 'array' or jsonb_array_length(p_articles) = 0 then
+    raise exception 'Ton panier est vide.';
+  end if;
+  if jsonb_array_length(p_articles) > 20 then
+    raise exception 'Trop d''articles différents dans le panier.';
+  end if;
+  -- Un produit envoyé deux fois est regroupé
+  for v_art in
+    select e ->> 'slug' as slug,
+           sum((e ->> 'quantite')::integer)::integer as quantite
+    from jsonb_array_elements(p_articles) e
+    group by 1
+  loop
+    if v_art.quantite is null or v_art.quantite < 1 or v_art.quantite > 50 then
+      raise exception 'Quantité invalide.';
+    end if;
+
+    select * into v_prod from public.produits where slug = v_art.slug and actif;
+    if not found then
+      raise exception 'Un produit du panier n''est plus disponible. Actualise la page.';
+    end if;
+
+    v_stock := public.stock_disponible(v_prod.id);
+    if v_stock < v_art.quantite then
+      raise exception 'Stock insuffisant pour « % » (il en reste %).', v_prod.nom, v_stock;
+    end if;
+
+    insert into public.commande_lignes (commande_id, produit_id, nom_produit, prix_unitaire, quantite,
+                                        type_vente, commission_unitaire, cout_unitaire)
+    values (p_commande_id, v_prod.id, v_prod.nom, v_prod.prix, v_art.quantite,
+            v_prod.type_vente,
+            case when v_prod.type_vente = 'commission' then v_prod.commission_unitaire end,
+            public.cout_revient(v_prod.id));
+
+    v_st     := v_st + v_prod.prix * v_art.quantite;
+    v_lignes := v_lignes || jsonb_build_object(
+      'nom', v_prod.nom, 'quantite', v_art.quantite,
+      'prix_unitaire', v_prod.prix, 'sous_total', v_prod.prix * v_art.quantite);
+  end loop;
+  return jsonb_build_object('sous_total', v_st, 'lignes', v_lignes);
+end $$;
+
+-- L'ancienne version (sans zone de livraison) est remplacée par celle du dessous
+drop function if exists public.creer_commande(text, text, text, text, text, jsonb, text);
+-- (version 3 sans l'accord promos : remplacée aussi)
+drop function if exists public.creer_commande(text, text, text, text, text, jsonb, text, text);
+
+-- Passer une commande (client connecté OU sans compte).
+-- Le navigateur envoie seulement les produits (par slug) et les quantités.
+-- La base relit les vrais prix, les frais de la zone et calcule le total :
+-- impossible de tricher sur le prix.
+-- p_articles : [{"slug": "pack-essentiel", "quantite": 1}, ...]
+create or replace function public.creer_commande(
+  p_nom           text,
+  p_telephone     text,
+  p_adresse       text,
+  p_zone          text,
+  p_mode_paiement text,
+  p_articles      jsonb,
+  p_note          text default null,
+  p_email         text default null,
+  p_marketing     boolean default false   -- case « Je veux recevoir les promos »
+)
+returns json language plpgsql security definer set search_path = '' as $$
+declare
+  v_tel    text := regexp_replace(coalesce(p_telephone, ''), '[^0-9+]', '', 'g');
+  v_zone   public.zones_livraison;
+  v_cmd    public.commandes;
+  v_res    jsonb;
+  v_st     integer;
+begin
+  -- Vérifications de base
+  if p_articles is null or jsonb_typeof(p_articles) <> 'array' or jsonb_array_length(p_articles) = 0 then
+    raise exception 'Ton panier est vide.';
+  end if;
+  -- Numéro sénégalais à 9 chiffres saisi sans indicatif : on ajoute +221
+  if v_tel ~ '^[0-9]{9}$' then
+    v_tel := '+221' || v_tel;
+  end if;
+  if v_tel !~ '^\+?[0-9]{8,15}$' then
+    raise exception 'Vérifie ton numéro de téléphone.';
+  end if;
+  if char_length(trim(coalesce(p_adresse, ''))) < 3 then
+    raise exception 'Indique ton adresse de livraison.';
+  end if;
+  if p_mode_paiement not in ('LIVRAISON', 'WAVE', 'ORANGE_MONEY') then
+    raise exception 'Mode de paiement inconnu.';
+  end if;
+  select * into v_zone from public.zones_livraison where id = p_zone;
+  if not found then
+    raise exception 'Choisis ta zone de livraison.';
+  end if;
+  -- Régions : pas de paiement à la livraison
+  if v_zone.avant_envoi and p_mode_paiement = 'LIVRAISON' then
+    p_mode_paiement := 'WAVE';
+  end if;
+
+  -- Anti-spam : 5 commandes maximum par numéro et par heure
+  if (select count(*) from public.commandes
+      where telephone = v_tel and created_at > now() - interval '1 hour') >= 5 then
+    raise exception 'Trop de commandes avec ce numéro. Réessaie plus tard ou écris-nous sur WhatsApp.';
+  end if;
+
+  insert into public.commandes (user_id, nom_client, telephone, adresse, zone, email, mode_paiement, note, accepte_marketing)
+  values (
+    auth.uid(),
+    trim(p_nom),
+    v_tel,
+    trim(p_adresse),
+    v_zone.nom,
+    -- e-mail tapé dans le panier, sinon celui du compte du client connecté
+    coalesce(nullif(lower(trim(coalesce(p_email, ''))), ''),
+             (select pr.email from public.profiles pr where pr.id = auth.uid())),
+    p_mode_paiement,
+    nullif(left(trim(coalesce(p_note, '')), 500), ''),
+    coalesce(p_marketing, false)
+  )
+  returning * into v_cmd;
+
+  v_res := public.ajouter_lignes(v_cmd.id, p_articles);
+  v_st  := (v_res ->> 'sous_total')::integer;
+
+  update public.commandes
+     set sous_total = v_st,
+         frais_livraison = v_zone.frais,
+         total = v_st + coalesce(v_zone.frais, 0)
+   where id = v_cmd.id;
+
+  -- Le site utilise ce résumé pour écrire le message WhatsApp
+  return json_build_object(
+    'id', v_cmd.id, 'numero', v_cmd.numero,
+    'sous_total', v_st, 'frais_livraison', v_zone.frais,
+    'total', v_st + coalesce(v_zone.frais, 0),
+    'mode_paiement', p_mode_paiement, 'lignes', v_res -> 'lignes');
+end $$;
+
+-- ADMIN : « Livrée » = statut VALIDEE + stock retiré.
+-- p_reduction : réduction accordée au client (0 si aucune)
+drop function if exists public.valider_commande(uuid);
+create or replace function public.valider_commande(p_commande_id uuid, p_reduction integer default 0)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_statut text;
+  v_st     integer;
+  r        record;
+  v_reste  integer;
+  v_nom    text;
+begin
+  if not public.is_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+
+  -- « for update » bloque la commande : deux clics rapides ne retirent pas le stock deux fois
+  select statut, sous_total into v_statut, v_st from public.commandes where id = p_commande_id for update;
+  if not found then raise exception 'Commande introuvable.'; end if;
+  if coalesce(p_reduction, 0) < 0 or coalesce(p_reduction, 0) > v_st then
+    raise exception 'La réduction doit être entre 0 et % F.', v_st;
+  end if;
+  if v_statut <> 'EN_ATTENTE' then
+    raise exception 'Cette commande n''est plus en attente (statut : %).', v_statut;
+  end if;
+
+  for r in select * from public.besoins_stock(p_commande_id) loop
+    update public.produits
+       set stock_restant = stock_restant - r.qte
+     where id = r.produit_id and stock_restant >= r.qte;
+    if not found then
+      select nom, stock_restant into v_nom, v_reste from public.produits where id = r.produit_id;
+      raise exception 'Stock insuffisant pour « % » : il en reste %, il en faut %.', v_nom, v_reste, r.qte;
+    end if;
+  end loop;
+
+  -- Coût d'achat renseigné après la commande : on le reprend au moment de la livraison
+  update public.commande_lignes l
+     set cout_unitaire = public.cout_revient(l.produit_id)
+   where l.commande_id = p_commande_id and l.cout_unitaire is null
+     and coalesce(l.type_vente, 'propre') = 'propre' and l.produit_id is not null;
+
+  update public.commandes
+     set statut = 'VALIDEE', validee_le = now(), reduction = coalesce(p_reduction, 0)
+   where id = p_commande_id;
+end $$;
+
+-- ADMIN : « Annuler ». Si la commande était déjà livrée, le stock est remis.
+create or replace function public.annuler_commande(p_commande_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_statut text;
+  r        record;
+begin
+  if not public.is_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+
+  select statut into v_statut from public.commandes where id = p_commande_id for update;
+  if not found then raise exception 'Commande introuvable.'; end if;
+  if v_statut = 'ANNULEE' then raise exception 'Cette commande est déjà annulée.'; end if;
+
+  if v_statut = 'VALIDEE' then
+    for r in select * from public.besoins_stock(p_commande_id) loop
+      update public.produits set stock_restant = stock_restant + r.qte where id = r.produit_id;
+    end loop;
+  end if;
+
+  update public.commandes set statut = 'ANNULEE', annulee_le = now() where id = p_commande_id;
+end $$;
+
+-- ADMIN : vente faite hors du site (WhatsApp, en main propre…).
+-- Elle est enregistrée directement comme livrée et encaissée : le stock est retiré.
+-- p_articles : [{"slug": "hydropulseur", "quantite": 1}, ...]
+-- p_date     : jour de la vente (vide = aujourd'hui) ; p_reduction : réduction accordée
+create or replace function public.vente_directe(
+  p_articles  jsonb,
+  p_date      date    default null,
+  p_reduction integer default 0,
+  p_paiement  text    default 'ESPECES',
+  p_nom       text    default null,
+  p_telephone text    default null,
+  p_note      text    default null
+)
+returns json language plpgsql security definer set search_path = '' as $$
+declare
+  v_auj   date := (now() at time zone 'Africa/Dakar')::date;
+  v_jour  date := coalesce(p_date, v_auj);
+  v_quand timestamptz;
+  v_tel   text := nullif(regexp_replace(coalesce(p_telephone, ''), '[^0-9+]', '', 'g'), '');
+  v_nom   text := coalesce(nullif(trim(coalesce(p_nom, '')), ''), 'Client');
+  v_cmd   public.commandes;
+  v_st    integer;
+begin
+  if not public.is_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  if v_jour > v_auj then raise exception 'La date de la vente ne peut pas être dans le futur.'; end if;
+  if v_jour < v_auj - 3650 then raise exception 'Vérifie la date de la vente.'; end if;
+  if coalesce(p_paiement, '') not in ('ESPECES', 'WAVE', 'ORANGE_MONEY', 'LIVRAISON') then
+    raise exception 'Mode de paiement inconnu.';
+  end if;
+  if v_tel ~ '^[0-9]{9}$' then v_tel := '+221' || v_tel; end if;
+  if v_tel is not null and v_tel !~ '^\+?[0-9]{8,15}$' then
+    raise exception 'Vérifie le numéro de téléphone du client.';
+  end if;
+  if char_length(v_nom) < 2 or char_length(v_nom) > 100 then
+    raise exception 'Le nom du client doit faire entre 2 et 100 lettres.';
+  end if;
+  -- Vente d'aujourd'hui : heure réelle. Vente d'un autre jour : midi ce jour-là.
+  v_quand := case when v_jour = v_auj then now()
+                  else (v_jour + time '12:00') at time zone 'Africa/Dakar' end;
+
+  insert into public.commandes (nom_client, telephone, adresse, zone, mode_paiement, note, canal, created_at)
+  values (v_nom, v_tel, null, null, p_paiement, nullif(left(trim(coalesce(p_note, '')), 500), ''), 'MANUEL', v_quand)
+  returning * into v_cmd;
+
+  v_st := (public.ajouter_lignes(v_cmd.id, p_articles) ->> 'sous_total')::integer;
+  update public.commandes set sous_total = v_st, frais_livraison = 0, total = v_st where id = v_cmd.id;
+
+  -- Livrée + stock retiré + réduction (mêmes contrôles que le bouton « Livrée »)
+  perform public.valider_commande(v_cmd.id, coalesce(p_reduction, 0));
+  update public.commandes set validee_le = v_quand where id = v_cmd.id;
+
+  return json_build_object('id', v_cmd.id, 'numero', v_cmd.numero, 'total', v_st - coalesce(p_reduction, 0));
+end $$;
+
+-- ADMIN : chiffres du tableau de bord pour une période
+-- p_periode : 'jour', 'semaine', 'mois' ou 'annee' (heure de Dakar)
+-- ventes          = tout l'argent encaissé sur les articles (sans la livraison), réductions déduites
+-- ca_soretoul     = produits propres au prix de vente + commissions des produits partenaires
+--                   − réductions accordées (elles sortent de ta part)
+-- a_reverser      = part des partenaires (prix encaissé − commission)
+-- benefice_estime = ca_soretoul − coût de revient des produits propres, calculé sur
+--                   les articles dont le coût est connu ; articles_sans_cout dit
+--                   combien d'articles vendus n'ont pas encore de coût
+drop function if exists public.stats_admin();
+create or replace function public.stats_admin(p_periode text default 'mois')
+returns json language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_local  timestamp := now() at time zone 'Africa/Dakar';
+  v_debut  timestamptz;
+  v        record;
+  v_red    integer;
+begin
+  if not public.is_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  v_debut := case p_periode
+    when 'jour'    then date_trunc('day',   v_local)
+    when 'semaine' then date_trunc('week',  v_local)   -- semaine du lundi au dimanche
+    when 'annee'   then date_trunc('year',  v_local)
+    else                date_trunc('month', v_local)
+  end at time zone 'Africa/Dakar';
+
+  select count(distinct c.id)                                         as commandes,
+         coalesce(sum(l.sous_total), 0)                               as ventes,
+         coalesce(sum(l.part_soretoul), 0)                            as ca_soretoul,
+         coalesce(sum(l.a_reverser), 0)                               as a_reverser,
+         coalesce(sum(l.part_soretoul) filter (where l.type_vente = 'commission'), 0) as commissions,
+         coalesce(sum(l.quantite)      filter (where l.type_vente = 'commission'), 0) as articles_partenaires,
+         coalesce(sum(l.cout_unitaire * l.quantite) filter (where coalesce(l.type_vente, 'propre') = 'propre'), 0) as cout_propre,
+         coalesce(sum(l.part_soretoul - coalesce(l.cout_unitaire * l.quantite, 0))
+                  filter (where l.type_vente = 'commission' or l.cout_unitaire is not null), 0) as benefice_connu,
+         coalesce(sum(l.quantite) filter (where coalesce(l.type_vente, 'propre') = 'propre' and l.cout_unitaire is null), 0) as sans_cout
+    into v
+    from public.commandes c
+    join public.commande_lignes l on l.commande_id = c.id
+   where c.statut = 'VALIDEE' and c.validee_le >= v_debut;
+
+  select coalesce(sum(reduction), 0) into v_red
+    from public.commandes where statut = 'VALIDEE' and validee_le >= v_debut;
+  v.ventes      := v.ventes - v_red;
+  v.ca_soretoul := v.ca_soretoul - v_red;
+
+  return json_build_object(
+    'periode',              p_periode,
+    'depuis',               v_debut,
+    'commandes_livrees',    v.commandes,
+    'reductions',           v_red,
+    'ventes',               v.ventes,
+    'ca_soretoul',          v.ca_soretoul,
+    'a_reverser',           v.a_reverser,
+    'commissions',          v.commissions,
+    'articles_partenaires', v.articles_partenaires,
+    'cout_propre',          v.cout_propre,
+    'benefice_estime',      v.benefice_connu - v_red,
+    'articles_sans_cout',   v.sans_cout,
+    'panier_moyen',         case when v.commandes > 0 then round(v.ventes::numeric / v.commandes) else 0 end,
+    'commandes_en_attente', (select count(*) from public.commandes where statut = 'EN_ATTENTE')
+  );
+end $$;
+
+-- ADMIN : tous les produits avec les infos réservées à l'admin
+-- (coût d'achat, commission, stock disponible des packs, coût de revient)
+create or replace function public.produits_admin()
+returns json language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  return coalesce((
+    select json_agg(x order by x.ordre, x.id)
+    from (select p.*,
+                 public.stock_disponible(p.id) as stock_disponible,
+                 public.cout_revient(p.id)     as cout_revient
+            from public.produits p) x), '[]'::json);
+end $$;
+
+-- ADMIN : les commandes avec leurs lignes (et la part Soretoul / partenaire de chaque ligne)
+create or replace function public.commandes_admin(p_limite integer default 2000)
+returns json language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  return coalesce((
+    select json_agg(x order by x.created_at desc)
+    from (select c.*,
+                 (select coalesce(json_agg(json_build_object(
+                           'nom_produit', l.nom_produit, 'quantite', l.quantite,
+                           'prix_unitaire', l.prix_unitaire, 'produit_id', l.produit_id,
+                           'type_vente', coalesce(l.type_vente, 'propre'),
+                           'commission_unitaire', l.commission_unitaire,
+                           'cout_unitaire', l.cout_unitaire,
+                           'part_soretoul', l.part_soretoul, 'a_reverser', l.a_reverser) order by l.id), '[]'::json)
+                    from public.commande_lignes l where l.commande_id = c.id) as commande_lignes
+            from public.commandes c
+           order by c.created_at desc
+           limit least(greatest(coalesce(p_limite, 2000), 1), 5000)) x), '[]'::json);
+end $$;
+
+
+-- ---------------------------------------------------------------------
+-- 4. SÉCURITÉ : droits et Row Level Security (RLS)
+-- ---------------------------------------------------------------------
+-- Rappel : la clé « anon » est publique (elle est dans js/config.js).
+-- La vraie protection, ce sont les règles ci-dessous.
+
+alter table public.profiles        enable row level security;
+alter table public.produits        enable row level security;
+alter table public.pack_composants enable row level security;
+alter table public.zones_livraison enable row level security;
+alter table public.commandes       enable row level security;
+alter table public.commande_lignes enable row level security;
+alter table public.caisse_mouvements enable row level security;
+
+-- 4a. Droits de base (défense en profondeur, en plus de RLS)
+-- Un visiteur non connecté (anon) peut seulement LIRE les produits et les zones.
+revoke insert, update, delete, truncate on all tables in schema public from anon;
+-- Commandes : aucune écriture directe, tout passe par les fonctions ci-dessus.
+revoke insert, update, delete, truncate on public.commandes, public.commande_lignes from authenticated;
+-- Profils : un client peut modifier seulement ces colonnes,
+-- donc jamais son rôle (pas d'auto-promotion « admin »).
+revoke insert, update, delete, truncate on public.profiles from authenticated;
+grant update (nom, telephone, quartier, zone, accepte_marketing) on public.profiles to authenticated;
+
+-- Fonctions internes : pas appelables depuis le site
+revoke execute on function public.besoins_stock(uuid)                   from public, anon, authenticated;
+revoke execute on function public.cout_revient(bigint)                  from public, anon, authenticated;
+revoke execute on function public.ajouter_lignes(uuid, jsonb)           from public, anon, authenticated;
+revoke execute on function public.maj_updated_at()                      from public, anon, authenticated;
+revoke execute on function public.creer_profil_nouvel_utilisateur()     from public, anon, authenticated;
+revoke execute on function public.synchroniser_email_profil()           from public, anon, authenticated;
+-- Fonctions utilisables depuis le site (chacune vérifie elle-même les droits)
+grant execute on function public.creer_commande(text, text, text, text, text, jsonb, text, text, boolean) to anon, authenticated;
+grant execute on function public.stock_disponible(bigint)  to anon, authenticated;
+grant execute on function public.is_admin()                to anon, authenticated;
+grant execute on function public.valider_commande(uuid, integer) to authenticated;
+revoke execute on function public.valider_commande(uuid, integer) from public, anon;
+grant execute on function public.annuler_commande(uuid)    to authenticated;
+grant execute on function public.stats_admin(text)         to authenticated;
+grant execute on function public.produits_admin()          to authenticated;
+grant execute on function public.commandes_admin(integer)  to authenticated;
+grant execute on function public.vente_directe(jsonb, date, integer, text, text, text, text) to authenticated;
+revoke execute on function public.vente_directe(jsonb, date, integer, text, text, text, text) from public, anon;
+-- Caisse : jamais visible par un visiteur
+revoke all on public.caisse_mouvements from anon;
+revoke execute on function public.stats_admin(text), public.produits_admin(), public.commandes_admin(integer) from public, anon;
+grant select on public.catalogue to anon, authenticated;
+
+-- Colonnes secrètes : le coût d'achat et la commission ne sont lisibles
+-- que par l'admin (via produits_admin et commandes_admin ci-dessus).
+revoke select on public.produits from anon, authenticated;
+grant select (id, slug, nom, description, prix, prix_barre, stock_restant, est_pack, image, badge,
+              guide, actif, ordre, categorie, type_vente, created_at, updated_at)
+  on public.produits to anon, authenticated;
+revoke select on public.commande_lignes from anon, authenticated;
+grant select (id, commande_id, produit_id, nom_produit, prix_unitaire, quantite, sous_total)
+  on public.commande_lignes to authenticated;
+
+-- 4b. PROFILES
+drop policy if exists "profil : lecture du sien ou admin" on public.profiles;
+create policy "profil : lecture du sien ou admin" on public.profiles
+  for select to authenticated
+  using (id = (select auth.uid()) or (select public.is_admin()));
+
+drop policy if exists "profil : modification du sien" on public.profiles;
+create policy "profil : modification du sien" on public.profiles
+  for update to authenticated
+  using (id = (select auth.uid()))
+  with check (id = (select auth.uid()));
+-- (La création du profil se fait par le trigger d'inscription, pas par le site.)
+
+-- 4c. PRODUITS : lecture publique des produits actifs, écriture admin
+drop policy if exists "produits : lecture publique" on public.produits;
+create policy "produits : lecture publique" on public.produits
+  for select to anon, authenticated
+  using (actif or (select public.is_admin()));
+
+drop policy if exists "produits : ajout admin" on public.produits;
+create policy "produits : ajout admin" on public.produits
+  for insert to authenticated with check ((select public.is_admin()));
+
+drop policy if exists "produits : modification admin" on public.produits;
+create policy "produits : modification admin" on public.produits
+  for update to authenticated
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+
+drop policy if exists "produits : suppression admin" on public.produits;
+create policy "produits : suppression admin" on public.produits
+  for delete to authenticated using ((select public.is_admin()));
+
+-- 4d. PACK_COMPOSANTS : lecture publique, écriture admin
+drop policy if exists "packs : lecture publique" on public.pack_composants;
+create policy "packs : lecture publique" on public.pack_composants
+  for select to anon, authenticated using (true);
+
+drop policy if exists "packs : gestion admin" on public.pack_composants;
+create policy "packs : gestion admin" on public.pack_composants
+  for all to authenticated
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- 4e. ZONES DE LIVRAISON : lecture publique, écriture admin
+drop policy if exists "zones : lecture publique" on public.zones_livraison;
+create policy "zones : lecture publique" on public.zones_livraison
+  for select to anon, authenticated using (true);
+
+drop policy if exists "zones : gestion admin" on public.zones_livraison;
+create policy "zones : gestion admin" on public.zones_livraison
+  for all to authenticated
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- 4f. COMMANDES : le client voit les siennes, l'admin voit tout
+drop policy if exists "commandes : lecture des siennes ou admin" on public.commandes;
+create policy "commandes : lecture des siennes ou admin" on public.commandes
+  for select to authenticated
+  using (user_id = (select auth.uid()) or (select public.is_admin()));
+
+drop policy if exists "lignes : lecture des siennes ou admin" on public.commande_lignes;
+create policy "lignes : lecture des siennes ou admin" on public.commande_lignes
+  for select to authenticated
+  using (
+    (select public.is_admin())
+    or exists (select 1 from public.commandes c
+               where c.id = commande_id and c.user_id = (select auth.uid()))
+  );
+
+-- 4f bis. CAISSE : seulement l'admin (lire, ajouter, supprimer)
+drop policy if exists "caisse : admin seulement" on public.caisse_mouvements;
+create policy "caisse : admin seulement" on public.caisse_mouvements
+  for all to authenticated
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- 4g. Temps réel : le client voit le statut de ses commandes changer,
+-- et l'admin voit arriver les nouvelles commandes sans recharger.
+-- (Supabase applique les mêmes règles RLS au temps réel.)
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables
+                 where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'commandes') then
+    alter publication supabase_realtime add table public.commandes;
+  end if;
+end $$;
+
+
+-- ---------------------------------------------------------------------
+-- 5. TES PRODUITS, TES PACKS ET TES ZONES
+-- ---------------------------------------------------------------------
+-- Les « slug » doivent rester les mêmes que dans js/catalogue.js.
+-- Prix, prix barré et stock se changent ensuite dans ta page Admin.
+
+-- 5a. Mise à jour d'une installation de la version 1 (ancien Pack Complet à 16 900 F) :
+-- l'ancien « Pack Complet » devient le « Pack Essentiel », sans perdre ses commandes.
+do $$
+begin
+  if exists (select 1 from public.produits where slug = 'pack-complet' and prix = 16900)
+     and not exists (select 1 from public.produits where slug = 'pack-essentiel') then
+    update public.produits
+       set slug = 'pack-essentiel', nom = 'Pack Essentiel', prix_barre = 20800, badge = 'Best-seller',
+           image = 'images/pack-essentiel.jpg', guide = 'hydropulseur', ordre = 2
+     where slug = 'pack-complet';
+    -- Packs Duo : prix barrés et nom court
+    update public.produits set prix_barre = 15800, nom = 'Pack Duo Hydropulseur + Brosse', guide = 'hydropulseur', ordre = 3
+     where slug = 'pack-duo-hydro-brosse' and prix_barre is null;
+    update public.produits set prix_barre = 16500, guide = 'hydropulseur', ordre = 4
+     where slug = 'pack-duo-hydro-gratte' and prix_barre is null;
+  end if;
+  -- Nouvelles adresses des photos et de la page Utilisation
+  update public.produits set image = replace(image, 'images/', 'images/produits/')
+   where image like 'images/%' and image not like 'images/produits/%';
+  update public.produits set guide = 'brosse-electrique' where guide = 'brosse';
+end $$;
+
+-- 5b. Produits propres (stocks de départ)
+insert into public.produits (slug, nom, description, prix, prix_barre, stock_restant, est_pack, image, badge, guide, categorie, ordre) values
+  ('hydropulseur', 'Hydropulseur dentaire',
+   'Un jet d''eau qui nettoie entre les dents et sous les gencives, là où la brosse ne passe pas. Rechargeable, 3 modes, 4 embouts.',
+   11500, null, 43, false, 'images/produits/hydropulseur.jpg', null, 'hydropulseur', 'hygiene', 10),
+  ('brosse-electrique', 'Brosse à dents électrique',
+   'Brossage plus efficace qu''une brosse manuelle. Rechargeable, minuterie 2 minutes, 4 têtes de rechange.',
+   4300, null, 36, false, 'images/produits/brosse.jpg', null, 'brosse-electrique', 'hygiene', 20),
+  ('gratte-langue', 'Gratte-langue 3 en 1 inoxydable',
+   'Enlève les dépôts sur la langue, principale cause de mauvaise haleine. 3 formes en acier inoxydable + étui.',
+   5000, null, 27, false, 'images/produits/gratte-langue.jpg', null, 'gratte-langue', 'hygiene', 30),
+  ('sterilisateur', 'Stérilisateur de brosses à dents',
+   'Désinfecte les brosses à dents avec la lumière UV et distribue le dentifrice.',
+   5000, null, 3, false, 'images/produits/sterilisateur.jpg', null, 'sterilisateur', 'hygiene', 40)
+on conflict (slug) do nothing;
+
+-- 5b bis. Produits PARTENAIRES en commission : 2 000 F pour toi à chaque vente,
+-- le reste est à reverser au partenaire. Stock = stock indicatif en dépôt chez toi.
+insert into public.produits (slug, nom, description, prix, prix_barre, stock_restant, est_pack, image, badge, guide, categorie, ordre,
+                             type_vente, commission_unitaire) values
+  ('masseur', 'Masseur chauffant',
+   'Chaleur + massage pour le genou, l''épaule ou le coude.',
+   15000, null, 10, false, 'images/produits/masseur.jpg', null, 'masseur', 'bien-etre', 50, 'commission', 2000),
+  ('lampe-led', 'Lampe LED projecteur',
+   'Effet aurore boréale pour une ambiance douce dans ta chambre.',
+   9900, null, 10, false, 'images/produits/lampe-led.jpg', null, 'lampe-led', 'bien-etre', 60, 'commission', 2000)
+on conflict (slug) do nothing;
+
+-- Installation déjà faite (version 2) : Masseur et Lampe LED passent en commission,
+-- une seule fois (si tu changes la commission ensuite, elle n'est pas écrasée).
+-- La Lampe LED repart avec un stock indicatif de 10.
+update public.produits
+   set stock_restant = case when slug = 'lampe-led' then 10 else stock_restant end
+ where slug in ('masseur', 'lampe-led') and type_vente = 'propre' and commission_unitaire is null;
+update public.produits
+   set type_vente = 'commission', commission_unitaire = 2000
+ where slug in ('masseur', 'lampe-led') and type_vente = 'propre' and commission_unitaire is null;
+
+-- Anciennes lignes de commande (avant la version 3) : on recopie le type de vente
+update public.commande_lignes l
+   set type_vente = p.type_vente,
+       commission_unitaire = case when p.type_vente = 'commission' then p.commission_unitaire end
+  from public.produits p
+ where p.id = l.produit_id and l.type_vente is null;
+update public.commande_lignes set type_vente = 'propre' where type_vente is null;
+
+-- 5c. Packs (pas de stock propre : il dépend des produits qu'ils contiennent)
+insert into public.produits (slug, nom, description, prix, prix_barre, stock_restant, est_pack, image, badge, guide, categorie, ordre) values
+  ('pack-complet', 'Pack Complet',
+   'Hydropulseur + Brosse électrique + Gratte-langue + Stérilisateur + 3 sticks bain de bouche offerts.',
+   21900, 25800, 0, true, 'images/produits/pack-complet.jpg', 'Le plus complet', 'hydropulseur', 'packs', 1),
+  ('pack-essentiel', 'Pack Essentiel',
+   'Hydropulseur + Brosse électrique + Gratte-langue + 3 sticks bain de bouche offerts.',
+   16900, 20800, 0, true, 'images/produits/pack-essentiel.jpg', 'Best-seller', 'hydropulseur', 'packs', 2),
+  ('pack-duo-hydro-brosse', 'Pack Duo Hydropulseur + Brosse',
+   'Hydropulseur + Brosse électrique + 3 sticks bain de bouche offerts.',
+   15000, 15800, 0, true, 'images/produits/pack-duo-hydro-brosse.jpg', null, 'hydropulseur', 'packs', 3),
+  ('pack-duo-hydro-gratte', 'Pack Duo Hydropulseur + Gratte-langue',
+   'Hydropulseur + Gratte-langue 3 en 1 + 3 sticks bain de bouche offerts.',
+   15500, 16500, 0, true, 'images/produits/pack-duo-hydro-gratte.jpg', null, 'hydropulseur', 'packs', 4)
+on conflict (slug) do nothing;
+update public.produits set categorie = 'packs' where est_pack and categorie <> 'packs';
+
+-- 5d. Contenu des packs (les sticks offerts ne sont pas suivis en stock)
+insert into public.pack_composants (pack_id, composant_id, quantite)
+select p.id, c.id, 1
+from (values
+        ('pack-complet',          'hydropulseur'),
+        ('pack-complet',          'brosse-electrique'),
+        ('pack-complet',          'gratte-langue'),
+        ('pack-complet',          'sterilisateur'),
+        ('pack-essentiel',        'hydropulseur'),
+        ('pack-essentiel',        'brosse-electrique'),
+        ('pack-essentiel',        'gratte-langue'),
+        ('pack-duo-hydro-brosse', 'hydropulseur'),
+        ('pack-duo-hydro-brosse', 'brosse-electrique'),
+        ('pack-duo-hydro-gratte', 'hydropulseur'),
+        ('pack-duo-hydro-gratte', 'gratte-langue')
+     ) as v(pack_slug, comp_slug)
+join public.produits p on p.slug = v.pack_slug
+join public.produits c on c.slug = v.comp_slug
+on conflict do nothing;
+
+-- 5e. Zones de livraison (les frais se changent ensuite ici ou dans la table)
+insert into public.zones_livraison (id, nom, frais, avant_envoi, ordre) values
+  ('rufisque',   'Rufisque',                             1000, false, 1),
+  ('dakar',      'Dakar',                                2500, false, 2),
+  ('dakar-loin', 'Dakar zones éloignées (Ngor, Ouakam…)', 3000, false, 3),
+  ('regions',    'Régions (Thiès, Mbour, …)',            null, true,  4)
+on conflict (id) do nothing;
+
+
+-- =====================================================================
+--  DERNIÈRE ÉTAPE : DEVENIR ADMINISTRATEUR
+--  1. Crée ton compte sur le site (page « Mon compte »), avec ton e-mail,
+--     et clique sur le lien de confirmation reçu par e-mail.
+--  2. Reviens ici, remplace l'e-mail ci-dessous par le tien, enlève
+--     les deux tirets « -- » au début de la ligne, puis clique sur Run.
+-- =====================================================================
+-- update public.profiles set role = 'admin' where email = 'TON-EMAIL@exemple.com';
+--
+--  3. Ensuite, si tu les as (fichiers privés, jamais sur GitHub) :
+--     prive/02_couts_prives.sql  puis  prive/03_ventes_reelles.sql
+--     (tes coûts de revient, puis tes ventes et ta caisse du Google Sheet)

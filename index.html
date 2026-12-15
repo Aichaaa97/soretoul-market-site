@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SORETOUL MARKET · Hygiène dentaire moderne, livrée chez toi</title>
+  <meta name="description" content="Hydropulseur, brosse à dents électrique, gratte-langue, stérilisateur et packs. Livraison partout au Sénégal, paiement à la livraison, Wave ou Orange Money.">
+  <meta name="theme-color" content="#0D2B8B">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SORETOUL MARKET">
+  <meta property="og:title" content="SORETOUL MARKET · Hygiène dentaire moderne, livrée chez toi">
+  <meta property="og:description" content="Packs hydropulseur, brosse électrique, gratte-langue… Livraison partout au Sénégal.">
+  <meta property="og:image" content="images/produits/pack-complet.jpg">
+  <link rel="icon" type="image/png" href="images/logo-icone.png">
+  <link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="accueil">
+<!-- En-tête, menu, panier et pied de page : ajoutés par js/gabarit.js -->
+
+<main>
+  <!-- ============ 1. GRAND ACCUEIL (bannière animée) ============ -->
+  <section class="hero">
+    <div class="conteneur hero-grille">
+      <!-- Texte : chaque ligne apparaît du bas vers le haut, l'une après l'autre -->
+      <div class="hero-texte">
+        <p class="hero-sur entree">Hygiène · Bien-être · Maison</p>
+        <h1 class="entree">Tout pour ton quotidien,<br>livré chez toi.</h1>
+        <p class="hero-sous entree">Hydropulseur, brosse électrique, masseur, lampe LED… des produits utiles, livrés partout au Sénégal.</p>
+        <div class="hero-boutons entree">
+          <a class="btn btn-blanc" href="#packs">Découvrir nos produits <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg></a>
+          <a class="btn btn-contour-blanc" href="guides.html">Guide d'utilisation <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg></a>
+        </div>
+      </div>
+
+      <!-- Carrousel : 3 visuels qui flottent devant le halo et changent toutes les 3,5 s.
+           Pour modifier un badge : changer data-haut / data-bas sur l'image. -->
+      <div class="hero-visuel" data-carrousel aria-roledescription="carrousel" aria-label="Nos produits">
+        <span class="halo" aria-hidden="true"></span>
+        <div class="diapos">
+          <img class="diapo active" src="images/hero/slide-pack.webp" width="1000" height="1000"
+               alt="Pack Complet : stérilisateur, hydropulseur, brosse électrique, gratte-langue et sticks"
+               data-haut="+100 clients livrés" data-bas="3 sticks bain de bouche offerts">
+          <img class="diapo" src="images/hero/slide-bien-etre.webp" width="1000" height="1000" loading="lazy"
+               alt="Masseur chauffant et lampe LED projecteur"
+               data-haut="Bien-être à la maison" data-icone-haut="coeur" data-bas="Livraison rapide à Dakar" data-icone-bas="livraison">
+          <img class="diapo" src="images/hero/slide-duo.webp" width="1000" height="1000" loading="lazy"
+               alt="Hydropulseur et brosse à dents électrique"
+               data-haut="+100 clients livrés" data-bas="Pack Duo dès 15 000 F" data-icone-bas="panier">
+        </div>
+        <p class="verre verre-haut" aria-live="polite"></p>
+        <p class="verre verre-bas" aria-live="polite"></p>
+        <div class="points" role="tablist" aria-label="Choisir un produit">
+          <button type="button" role="tab" aria-label="Pack Complet" aria-selected="true"></button>
+          <button type="button" role="tab" aria-label="Masseur et lampe LED" aria-selected="false"></button>
+          <button type="button" role="tab" aria-label="Hydropulseur et brosse" aria-selected="false"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 2. TROIS PROMESSES (bande en bas de la bannière) ============ -->
+    <div class="promesses" aria-label="Nos engagements">
+      <div class="conteneur">
+        <p data-icone="livraison">Livraison partout au Sénégal</p>
+        <p data-icone="paiement">Paiement à la livraison</p>
+        <p data-icone="bouclier">Garantie 7 jours</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 3. NOS PACKS ============ -->
+  <section class="conteneur section" id="packs" aria-labelledby="titre-packs">
+    <div class="section-tete">
+      <h2 id="titre-packs">Nos <em>packs</em></h2>
+      <a href="boutique.html?cat=packs">Tout voir</a>
+    </div>
+    <div class="defile" data-liste="packs"></div>
+  </section>
+
+  <!-- ============ 3 bis. QUEL PACK CHOISIR ? (tableau rempli par js/accueil.js) ============ -->
+  <section class="conteneur comparer-zone" aria-labelledby="titre-comparer">
+    <h3 id="titre-comparer">Quel pack choisir ?</h3>
+    <p class="comparer-astuce">Glisse vers la gauche pour voir les 4 packs →</p>
+    <div class="comparer-defile">
+      <table class="comparer" data-comparer></table>
+    </div>
+  </section>
+
+  <!-- ============ 4. NOS PRODUITS ============ -->
+  <section class="conteneur section" id="produits" aria-labelledby="titre-produits">
+    <div class="section-tete">
+      <h2 id="titre-produits">Nos <em>produits</em></h2>
+      <a href="boutique.html">Tout voir</a>
+    </div>
+    <div class="grille" data-liste="produits"></div>
+  </section>
+
+  <!-- ============ 5. AVIS CLIENTS ============
+       Vrais messages de clients (captures envoyées par SORETOUL MARKET,
+       noms et photos de profil masqués). Pour en ajouter un :
+         1. mettre la capture dans images/avis/
+         2. copier un <figure class="avis"> et changer l'image + le texte.
+       Le dernier bloc invite les clients à envoyer leur avis sur WhatsApp. -->
+  <section class="conteneur section" aria-labelledby="titre-avis">
+    <div class="section-tete">
+      <h2 id="titre-avis">Ils nous font <em>confiance</em></h2>
+    </div>
+    <p class="avis-resume"><b>+100 clients</b> livrés à Rufisque, Dakar et dans les régions. Voici leurs vrais messages :</p>
+    <div class="defile avis-liste">
+      <figure class="avis">
+        <a class="avis-capture" href="images/avis/avis-brosse-pratique.jpg" target="_blank" rel="noopener" aria-label="Voir la capture du message en grand">
+          <img src="images/avis/avis-brosse-pratique.jpg" alt="Capture : « Wa brosse bi mome c super te en plus mo gueune pratique manuelle bi »" width="720" height="527" loading="lazy">
+        </a>
+        <blockquote>« La brosse elle-même, c'est super. Et en plus, elle est plus pratique que la brosse manuelle. »</blockquote>
+        <p class="avis-origine">Message d'origine en wolof : « Wa brosse bi mome c super te en plus mo gueune pratique manuelle bi »</p>
+        <figcaption><span class="avis-initiale" data-icone="coche"></span><span><b>Message d'une cliente</b><small>Brosse à dents électrique</small></span></figcaption>
+      </figure>
+      <figure class="avis">
+        <a class="avis-capture" href="images/avis/avis-brosse-livraison.jpg" target="_blank" rel="noopener" aria-label="Voir la capture du message en grand">
+          <img src="images/avis/avis-brosse-livraison.jpg" alt="Capture : photo de la brosse reçue et message « Merci beaucoup, diote naci »" width="720" height="835" loading="lazy">
+        </a>
+        <blockquote>« Merci beaucoup ☺️ Je l'ai bien reçue. »</blockquote>
+        <p class="avis-origine">Message d'origine : « Merci beaucoup ☺️ diote naci », avec la photo de sa brosse à la livraison.</p>
+        <figcaption><span class="avis-initiale" data-icone="coche"></span><span><b>Message d'un client</b><small>Brosse à dents électrique</small></span></figcaption>
+      </figure>
+      <figure class="avis avis-ecrire">
+        <span class="avis-ecrire-icone" data-icone="whatsapp"></span>
+        <blockquote>Tu as déjà commandé chez nous&nbsp;? Ton avis aide les autres clients à choisir.</blockquote>
+        <a class="btn btn-whatsapp" data-lien="whatsapp" data-message="Bonjour SORETOUL MARKET, voici mon avis : " target="_blank" rel="noopener"><span data-icone="whatsapp"></span>Envoyer mon avis</a>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============ 6. GUIDE D'UTILISATION ============ -->
+  <section class="conteneur section">
+    <div class="bandeau-guides">
+      <div class="telephone-maquette" aria-hidden="true">
+        <div class="telephone-ecran"><img src="images/produits/hydropulseur.jpg" alt="" loading="lazy">
+          <span class="lecture"><svg class="icone" viewBox="0 0 24 24"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.03-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z"/></svg></span>
+        </div>
+      </div>
+      <div>
+        <h2>Tu as reçu ton produit ?<br><em>On te montre comment l'utiliser.</em></h2>
+        <p>Une courte vidéo et des étapes simples pour chaque produit.</p>
+        <a class="btn btn-blanc" href="guides.html">Voir le guide d'utilisation</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="js/infos.js"></script>
+<script src="js/catalogue.js"></script>
+<script src="js/config.js"></script>
+<script src="js/base-donnees.js"></script>
+<script src="js/gabarit.js"></script>
+<script src="js/produits-ui.js"></script>
+<script src="js/panier.js"></script>
+<script src="js/favoris.js"></script>
+<script src="js/accueil.js"></script>
+</body>
+</html>

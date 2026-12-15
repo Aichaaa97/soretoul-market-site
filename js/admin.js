@@ -1,0 +1,1056 @@
+/* =====================================================================
+   SORETOUL MARKET — Page Admin (admin.html)
+   ---------------------------------------------------------------------
+   Réservée au compte « admin » (voir supabase/01_installation_soretoul.sql).
+   4 onglets :
+     1. Tableau de bord (période au choix : aujourd'hui, semaine, mois, année)
+        - Mon CA & commissions : produits propres au prix de vente
+          + la commission de chaque produit partenaire vendu
+        - À reverser aux partenaires : prix encaissé − commission
+        - Commandes en attente
+        - Bénéfice estimé (avec les coûts d'achat) et panier moyen
+     2. Commandes : appeler ou écrire au client, « Livrée » (retire le
+        stock), « Annuler » (remet le stock si besoin), export Excel
+     3. Produits & stock : produits propres (prix, prix barré, coût
+        d'achat, emballage & cadeaux, stock) et produits partenaires
+        (prix, commission)
+   Coût de revient d'une vente = coût d'achat (achat + transport)
+   + emballage & cadeaux (sachet 180 F, sticks offerts…), comme dans
+   le Google Sheet « Suivi des ventes ». Réduction accordée au client :
+   notée au moment de « Livrée », elle est déduite de ton CA.
+     4. Clients : recherche instantanée, export Excel
+   Deux sortes de produits :
+     « propre »     = à toi : tout le prix de vente est ton chiffre d'affaires
+     « commission » = à un partenaire (Lampe LED, Masseur) : tu gardes
+                      ta commission (2 000 F par défaut), le reste est
+                      à reverser au partenaire. Stock indicatif, sans alerte.
+   Tant que js/config.js est vide : aperçu avec des données d'exemple.
+   ===================================================================== */
+(function () {
+  "use strict";
+  const apercu = !Base.active;
+  const sb = apercu ? null : supabase.createClient(SUPABASE_URL, SUPABASE_CLE_ANON);
+  const $ = function (s, r) { return (r || document).querySelector(s); };
+  const STATUTS = {
+    EN_ATTENTE: { texte: "En attente", classe: "attente" },
+    VALIDEE: { texte: "Livrée", classe: "livree" },
+    ANNULEE: { texte: "Annulée", classe: "annulee" }
+  };
+  const PAIEMENTS = { LIVRAISON: "À la livraison", WAVE: "Wave", ORANGE_MONEY: "Orange Money", ESPECES: "Espèces" };
+  // Mouvements de caisse (tout ce qui n'est pas une vente)
+  const CAISSE = {
+    DEPART: { texte: "Caisse comptée", signe: 0 },
+    APPORT: { texte: "Argent ajouté", signe: 1 },
+    ACHAT: { texte: "Achat de marchandise", signe: -1 },
+    DEPENSE: { texte: "Dépense", signe: -1 },
+    REVERSEMENT: { texte: "Donné au partenaire", signe: -1 },
+    RETRAIT: { texte: "Retrait", signe: -1 }
+  };
+  const SEUIL_STOCK = 5;            // « Stock à surveiller » à partir de ce nombre (produits propres)
+  const COMMISSION_DEFAUT = 2000;   // ta commission par produit partenaire vendu
+  const PERIODES = {
+    jour: { titre: "aujourd'hui", graphe: "Les 14 derniers jours" },
+    semaine: { titre: "cette semaine", graphe: "Cette semaine" },
+    mois: { titre: "ce mois-ci", graphe: "Ce mois-ci" },
+    annee: { titre: "cette année", graphe: "Cette année, mois par mois" }
+  };
+  const CLE_PERIODE = "soretoul_admin_periode";
+
+  let donnees = { commandes: [], produits: [], profils: [], caisse: [], packs: [] };
+  let filtreStatut = "EN_ATTENTE";
+  let periode = PERIODES[relire(CLE_PERIODE)] ? relire(CLE_PERIODE) : "mois";
+
+  /* ---------- Outils ---------- */
+  function montrer(vue) { document.querySelectorAll("[data-vue]").forEach(function (v) { v.hidden = v.dataset.vue !== vue; }); }
+  function jour(iso) { return iso.slice(0, 10); }                 // Dakar = heure UTC
+  function aujourdhui() { return new Date().toISOString().slice(0, 10); }
+  function decaler(j, n) { return new Date(Date.parse(j + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10); }
+  function dateCourte(iso) {
+    return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  }
+  // Date choisie dans un formulaire → moment enregistré (aujourd'hui : maintenant ; sinon midi ce jour-là)
+  function momentDe(j) { return j === aujourdhui() ? new Date().toISOString() : j + "T12:00:00.000Z"; }
+  function somme(liste, f) { return liste.reduce(function (t, x) { return t + (f(x) || 0); }, 0); }
+  function dateHeure(iso) {
+    return new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+  function nombre(n) { return Number(n || 0).toLocaleString("fr-FR").replace(/ | /g, " "); }
+  function pluriel(n, mot) { return n + " " + mot + (n > 1 ? "s" : ""); }
+  // Numéro pour WhatsApp : chiffres seulement, avec l'indicatif du Sénégal (221).
+  // Vide si le numéro n'est pas complet (ex. masqué dans l'aperçu) : on ne fait pas de lien.
+  function telWa(tel) {
+    if (/[^0-9+\s().-]/.test(tel || "")) return "";
+    let n = (tel || "").replace(/[^0-9]/g, "").replace(/^00/, "");
+    if (/^[0-9]{9}$/.test(n)) n = "221" + n;
+    return n.length >= 11 && n.length <= 15 ? n : "";
+  }
+  function sansAccents(t) { return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+  function erreur(err) {
+    Panier.notifier((err && err.message) || "Un souci est arrivé, réessaie.");
+  }
+  function produitParId(id) { return donnees.produits.find(function (p) { return p.id === id; }); }
+  function estPartenaire(p) { return p && p.type_vente === "commission"; }
+  function badgePartenaire(commission) {
+    return '<span class="badge-partenaire">Partenaire • +' + formaterPrix(commission === null || commission === undefined ? COMMISSION_DEFAUT : commission) + "/vente</span>";
+  }
+
+  /* ---------- Chargement des données ---------- */
+  async function charger() {
+    if (apercu) { dessinerTout(); return; }
+    // Les fonctions *_admin donnent aussi les coûts d'achat et les commissions,
+    // que les clients ne peuvent pas lire.
+    const [c, p, pr, ca, pk] = await Promise.all([
+      sb.rpc("commandes_admin", { p_limite: 3000 }),
+      sb.rpc("produits_admin"),
+      sb.from("profiles").select("id, nom, telephone, quartier, email, accepte_marketing, role, created_at"),
+      sb.from("caisse_mouvements").select("*").order("le"),
+      sb.from("pack_composants").select("pack_id, composant_id, quantite")
+    ]);
+    const err = c.error || p.error || pr.error || ca.error || pk.error;
+    if (err) { erreur(err); return; }
+    donnees.commandes = c.data || [];
+    donnees.produits = p.data || [];
+    donnees.profils = pr.data || [];
+    donnees.caisse = ca.data || [];
+    donnees.packs = pk.data || [];
+    dessinerTout();
+  }
+
+  function dessinerTout() {
+    dessinerBord();
+    dessinerCommandes();
+    dessinerProduits();
+    dessinerClients();
+    const n = donnees.commandes.filter(function (c) { return c.statut === "EN_ATTENTE"; }).length;
+    const pastille = $("[data-nb-attente]");
+    pastille.textContent = n;
+    pastille.hidden = !n;
+    document.title = (n ? "(" + n + ") " : "") + "Admin · SORETOUL MARKET";
+  }
+
+  /* ---------- Calculs : ta part, la part du partenaire, le coût ---------- */
+  // Les lignes enregistrées par la base ont déjà part_soretoul et a_reverser
+  // (copiés au moment de l'achat). Sinon on les recalcule.
+  function parts(l) {
+    const p = produitParId(l.produit_id);
+    const vente = l.prix_unitaire * l.quantite;
+    const type = l.type_vente || (p && p.type_vente) || "propre";
+    if (type === "commission") {
+      const com = l.commission_unitaire !== null && l.commission_unitaire !== undefined ? l.commission_unitaire
+        : (p && p.commission_unitaire !== null && p.commission_unitaire !== undefined ? p.commission_unitaire : COMMISSION_DEFAUT);
+      const soretoul = typeof l.part_soretoul === "number" ? l.part_soretoul : com * l.quantite;
+      return { vente: vente, soretoul: soretoul, reverser: typeof l.a_reverser === "number" ? l.a_reverser : vente - soretoul, cout: 0, partenaire: true };
+    }
+    const coutU = l.cout_unitaire !== null && l.cout_unitaire !== undefined ? l.cout_unitaire : (p ? p.cout_revient : null);
+    return { vente: vente, soretoul: vente, reverser: 0, cout: coutU === null || coutU === undefined ? null : coutU * l.quantite, partenaire: false };
+  }
+
+  function bilan(commandes) {
+    const b = { commandes: commandes.length, ventes: 0, soretoul: 0, reverser: 0, commissions: 0, articlesPartenaires: 0, cout: 0, coutManquant: false, reductions: 0, beneficeConnu: 0, sansCout: 0, nomsSansCout: {} };
+    commandes.forEach(function (c) {
+      // La réduction accordée au client sort de ta part
+      const red = c.statut === "VALIDEE" ? (c.reduction || 0) : 0;
+      b.reductions += red; b.ventes -= red; b.soretoul -= red;
+      (c.commande_lignes || []).forEach(function (l) {
+        const x = parts(l);
+        b.ventes += x.vente;
+        b.soretoul += x.soretoul;
+        b.reverser += x.reverser;
+        if (x.partenaire) { b.commissions += x.soretoul; b.articlesPartenaires += l.quantite; b.beneficeConnu += x.soretoul; }
+        else if (x.cout === null) { b.coutManquant = true; b.sansCout += l.quantite; b.nomsSansCout[l.nom_produit] = true; }
+        else { b.cout += x.cout; b.beneficeConnu += x.vente - x.cout; }
+      });
+    });
+    // Bénéfice : calculé sur les ventes dont on connaît le coût (les autres sont signalées)
+    b.benefice = b.beneficeConnu - b.reductions;
+    b.panierMoyen = b.commandes ? Math.round(b.ventes / b.commandes) : 0;
+    return b;
+  }
+
+  function debutPeriode(per) {
+    const auj = aujourdhui();
+    if (per === "jour") return auj;
+    if (per === "semaine") return decaler(auj, -((new Date(auj + "T12:00:00Z").getUTCDay() + 6) % 7));   // lundi
+    if (per === "annee") return auj.slice(0, 4) + "-01-01";
+    return auj.slice(0, 7) + "-01";
+  }
+  function livrees() { return donnees.commandes.filter(function (c) { return c.statut === "VALIDEE"; }); }
+  function dateVente(c) { return jour(c.validee_le || c.created_at); }
+
+  /* ---------- 1. Tableau de bord ---------- */
+  function dessinerBord() {
+    const debut = debutPeriode(periode);
+    const titrePer = PERIODES[periode].titre;
+    const liste = livrees().filter(function (c) { return dateVente(c) >= debut; });
+    const b = bilan(liste);
+    const attente = donnees.commandes.filter(function (c) { return c.statut === "EN_ATTENTE"; }).length;
+    $("[data-periode]").value = periode;
+
+    const tuileBenef = b.sansCout
+      ? { titre: "Bénéfice estimé", valeur: formaterPrix(b.benefice), detail: "Sans " + pluriel(b.sansCout, "article") + " au coût inconnu (" + Object.keys(b.nomsSansCout).join(", ") + ") · Panier moyen : " + formaterPrix(b.panierMoyen), action: "produits" }
+      : { titre: "Bénéfice estimé", valeur: formaterPrix(b.benefice), detail: "Panier moyen : " + formaterPrix(b.panierMoyen) };
+    $("[data-tuiles]").innerHTML = [
+      { titre: "Mon CA & commissions", valeur: formaterPrix(b.soretoul), detail: pluriel(b.commandes, "commande") + " livrée" + (b.commandes > 1 ? "s" : "") + (b.commissions ? " · dont " + formaterPrix(b.commissions) + " de commissions" : "") + (b.reductions ? " · " + formaterPrix(b.reductions) + " de réductions déduites" : ""), classe: "tuile-principale" },
+      { titre: "À reverser aux partenaires", valeur: formaterPrix(b.reverser), detail: b.articlesPartenaires ? pluriel(b.articlesPartenaires, "article") + " partenaire" + (b.articlesPartenaires > 1 ? "s" : "") + " vendu" + (b.articlesPartenaires > 1 ? "s" : "") : "Aucun article partenaire vendu", classe: "tuile-partenaire" },
+      { titre: "Commandes en attente", valeur: String(attente), detail: attente ? "à confirmer et livrer" : "tout est à jour ✓", action: attente ? "commandes" : "", classe: attente ? "tuile-attente" : "" },
+      tuileBenef
+    ].map(function (t) {
+      return '<article class="tuile ' + (t.classe || "") + (t.action ? " tuile-action" : "") + '"' + (t.action ? ' data-aller="' + t.action + '" tabindex="0" role="button"' : "") + ">" +
+        "<h3>" + t.titre + '</h3><p class="tuile-valeur">' + t.valeur + '</p><p class="tuile-detail">' + t.detail + "</p></article>";
+    }).join("");
+    $("[data-tuiles-periode]").textContent = "Commandes livrées " + titrePer + ", sans les frais de livraison.";
+
+    dessinerGraphe();
+    dessinerCaisse();
+
+    // Les plus vendus sur la période (en nombre d'articles)
+    $("[data-titre-top]").textContent = "Les plus vendus " + titrePer;
+    const compte = {};
+    liste.forEach(function (c) {
+      (c.commande_lignes || []).forEach(function (l) { compte[l.nom_produit] = (compte[l.nom_produit] || 0) + l.quantite; });
+    });
+    const top = Object.keys(compte).map(function (n) { return [n, compte[n]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 5);
+    $("[data-top]").innerHTML = top.length ? top.map(function (t) {
+      return "<li><span>" + echapper(t[0]) + "</span><b>" + pluriel(t[1], "vendu") + "</b></li>";
+    }).join("") : '<li class="vide">Pas encore de vente livrée ' + titrePer + ".</li>";
+
+    // Produits partenaires : ce qui est à toi, ce qui est au partenaire
+    const partenaires = donnees.produits.filter(estPartenaire);
+    $("[data-titre-partenaires]").textContent = "Produits partenaires · " + titrePer;
+    $("[data-partenaires]").innerHTML = partenaires.length ? partenaires.map(function (p) {
+      let qte = 0, moi = 0, eux = 0;
+      liste.forEach(function (c) {
+        (c.commande_lignes || []).forEach(function (l) {
+          if (l.produit_id !== p.id) return;
+          const x = parts(l);
+          qte += l.quantite; moi += x.soretoul; eux += x.reverser;
+        });
+      });
+      return "<li><div><b>" + echapper(p.nom) + "</b><small>" + pluriel(qte, "vendu") + " · " + badgePartenaire(p.commission_unitaire) + "</small></div>" +
+        '<dl><div><dt>Pour toi</dt><dd>' + formaterPrix(moi) + '</dd></div><div><dt>À reverser</dt><dd>' + formaterPrix(eux) + "</dd></div></dl></li>";
+    }).join("") : '<li class="vide">Aucun produit partenaire.</li>';
+
+    // Stock à surveiller : produits propres seulement (le stock partenaire est indicatif)
+    const faibles = donnees.produits.filter(function (p) { return !p.est_pack && !estPartenaire(p) && p.actif && p.stock_restant <= SEUIL_STOCK; });
+    $("[data-alertes]").innerHTML = faibles.length ? faibles.map(function (p) {
+      const rupture = p.stock_restant === 0;
+      return '<li class="' + (rupture ? "epuise" : "attention") + '">' + icone("info") +
+        "<span>" + echapper(p.nom) + "</span><b>" + (rupture ? "Épuisé" : "Reste " + p.stock_restant) + "</b></li>";
+    }).join("") : '<li class="ok">' + icone("coche") + "<span>Tous les stocks sont bons.</span></li>";
+  }
+
+  /* Graphe : ta part (CA propre + commissions) par jour ou par mois.
+     Une seule série → une seule couleur, info-bulle au survol, tableau des chiffres. */
+  function dessinerGraphe() {
+    const auj = aujourdhui();
+    const nomJour = function (j) { return new Date(j + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: periode === "semaine" ? "short" : undefined, day: "numeric", month: "short", timeZone: "UTC" }); };
+    const MOIS = ["jan", "fév", "mar", "avr", "mai", "juin", "juil", "aoû", "sep", "oct", "nov", "déc"];
+    let cases = [];
+    if (periode === "annee") {
+      const an = auj.slice(0, 4);
+      cases = MOIS.map(function (m, i) {
+        const cle = an + "-" + String(i + 1).padStart(2, "0");
+        return { cle: cle, court: m, long: new Date(cle + "-15T12:00:00Z").toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" }) };
+      });
+    } else {
+      let debut, n;
+      if (periode === "jour") { debut = decaler(auj, -13); n = 14; }
+      else if (periode === "semaine") { debut = debutPeriode("semaine"); n = 7; }
+      else {
+        debut = auj.slice(0, 7) + "-01";
+        n = new Date(Date.UTC(+auj.slice(0, 4), +auj.slice(5, 7), 0)).getUTCDate();
+      }
+      for (let i = 0; i < n; i++) {
+        const j = decaler(debut, i), num = +j.slice(8, 10);
+        let court = "";
+        if (periode === "semaine") court = new Date(j + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "short", timeZone: "UTC" }).replace(".", "");
+        else if (periode === "jour") court = i % 2 === 1 ? String(num) : "";
+        else court = (num === 1 || num % 5 === 0) ? String(num) : "";
+        cases.push({ cle: j, court: court, long: nomJour(j) });
+      }
+    }
+    const parCase = {};
+    livrees().forEach(function (c) {
+      const cle = periode === "annee" ? dateVente(c).slice(0, 7) : dateVente(c);
+      parCase[cle] = (parCase[cle] || 0) + bilan([c]).soretoul;
+    });
+    const valeurs = cases.map(function (k) { return parCase[k.cle] || 0; });
+    const max = Math.max.apply(null, valeurs.concat([1]));
+    const pas = Math.pow(10, Math.floor(Math.log10(max))) / 2;
+    const haut = Math.max(Math.ceil(max / pas) * pas, 10000);          // graduation ronde
+
+    $("[data-titre-graphe]").textContent = "Mon CA & commissions · " + PERIODES[periode].graphe;
+    $("[data-graphe]").innerHTML =
+      '<div class="graphe-axe"><span>' + nombre(haut) + "</span><span>" + nombre(haut / 2) + "</span><span>0</span></div>" +
+      '<div class="graphe-zone" style="grid-template-columns:repeat(' + cases.length + ',minmax(0,1fr))">' + cases.map(function (k, i) {
+        const h = (valeurs[i] / haut) * 100;
+        return '<div class="graphe-col" tabindex="0" aria-label="' + k.long + " : " + formaterPrix(valeurs[i]) + '">' +
+          '<span class="graphe-barre" style="height:' + h.toFixed(1) + '%"></span>' +
+          '<span class="graphe-bulle"><b>' + formaterPrix(valeurs[i]) + "</b>" + k.long + "</span>" +
+          '<span class="graphe-jour">' + k.court + "</span>" +
+        "</div>";
+      }).join("") + "</div>";
+    $("[data-graphe-tableau]").innerHTML = "<tr><th>" + (periode === "annee" ? "Mois" : "Jour") + "</th><th>Mon CA & commissions</th></tr>" + cases.map(function (k, i) {
+      return "<tr><td>" + k.long + "</td><td>" + formaterPrix(valeurs[i]) + "</td></tr>";
+    }).reverse().join("");
+  }
+
+  /* ---------- 2. Commandes ---------- */
+  /* ---------- Ma caisse ---------- */
+  // Argent en caisse = dernier comptage (DEPART) + ventes encaissées depuis
+  //                    + argent ajouté − sorties (achats, dépenses, retraits, partenaire)
+  function caisse() {
+    const t = function (x) { return Date.parse(x.le); };
+    const mv = donnees.caisse.slice().sort(function (a, b) { return t(a) - t(b) || a.id - b.id; });
+    const departs = mv.filter(function (m) { return m.type === "DEPART"; });
+    // Ce que tu dois encore aux partenaires (toutes les ventes − ce que tu leur as déjà donné)
+    const du = Math.max(0, bilan(livrees()).reverser - somme(mv, function (m) { return m.type === "REVERSEMENT" ? m.montant : 0; }));
+    if (!departs.length) return { du: du };
+    const d = departs[departs.length - 1];
+    const apres = mv.filter(function (m) { return m !== d && m.type !== "DEPART" && t(m) >= t(d); });
+    const ventes = livrees().filter(function (c) { return Date.parse(c.validee_le || c.created_at) >= t(d); });
+    const r = {
+      depart: d, du: du, nbVentes: ventes.length,
+      encaisse: somme(ventes, function (c) { return c.sous_total - (c.reduction || 0); }),
+      entrees: somme(apres, function (m) { return CAISSE[m.type].signe > 0 ? m.montant : 0; }),
+      sorties: somme(apres, function (m) { return CAISSE[m.type].signe < 0 ? m.montant : 0; })
+    };
+    r.solde = d.montant + r.encaisse + r.entrees - r.sorties;
+    return r;
+  }
+
+  function dessinerCaisse() {
+    const k = caisse();
+    const ligne = function (texte, montant, classe) {
+      return '<li class="' + (classe || "") + '"><span>' + texte + "</span><b>" + montant + "</b></li>";
+    };
+    $("[data-caisse-solde]").textContent = k.depart ? formaterPrix(k.solde) : "—";
+    $("[data-caisse-calcul]").innerHTML = k.depart
+      ? ligne("Argent compté le " + dateCourte(k.depart.le), formaterPrix(k.depart.montant)) +
+        ligne("+ Ventes encaissées depuis (" + k.nbVentes + ")", formaterPrix(k.encaisse)) +
+        (k.entrees ? ligne("+ Argent ajouté", formaterPrix(k.entrees)) : "") +
+        (k.sorties ? ligne("− Sorties (achats, dépenses, retraits…)", "− " + formaterPrix(k.sorties), "caisse-sortie") : "") +
+        ligne("= Argent en caisse", formaterPrix(k.solde), "caisse-total")
+      : '<li class="caisse-vide">Touche « J\'ai compté ma caisse » et tape l\'argent que tu as en ce moment : la caisse se calculera ensuite toute seule.</li>';
+    const rev = $("[data-caisse-reverser]");
+    rev.hidden = !k.du;
+    rev.innerHTML = "Dont <b>" + formaterPrix(k.du) + "</b> à donner aux partenaires (ventes de leurs produits). Quand tu les paies, note-le : « Argent donné au partenaire ».";
+    const derniers = donnees.caisse.slice().sort(function (a, b) { return Date.parse(b.le) - Date.parse(a.le) || b.id - a.id; }).slice(0, 10);
+    $("[data-caisse-mouvements]").innerHTML = derniers.length ? derniers.map(function (m) {
+      const c = CAISSE[m.type];
+      return "<li><span>" + dateCourte(m.le) + " · <b>" + c.texte + "</b>" + (m.remarque ? "<small>" + echapper(m.remarque) + "</small>" : "") + "</span>" +
+        '<span class="caisse-montant">' + (c.signe < 0 ? "− " : c.signe > 0 ? "+ " : "") + formaterPrix(m.montant) + "</span>" +
+        '<button class="lien-supprimer" type="button" data-supprimer-mvt="' + m.id + '">Supprimer</button></li>';
+    }).join("") : '<li class="caisse-vide">Aucun mouvement pour le moment.</li>';
+  }
+
+  async function ajouterMouvement(m) {
+    if (apercu) {
+      m.id = Date.now();
+      donnees.caisse.push(m);
+      dessinerCaisse();
+      return true;
+    }
+    const r = await sb.from("caisse_mouvements").insert(m);
+    if (r.error) { erreur(r.error); return false; }
+    await charger();
+    return true;
+  }
+  async function supprimerMouvement(id) {
+    if (apercu) {
+      donnees.caisse = donnees.caisse.filter(function (m) { return String(m.id) !== String(id); });
+      dessinerCaisse();
+      Panier.notifier("Mouvement supprimé");
+      return;
+    }
+    const r = await sb.from("caisse_mouvements").delete().eq("id", id);
+    if (r.error) { erreur(r.error); return; }
+    Panier.notifier("Mouvement supprimé");
+    charger();
+  }
+  function fermerFormsCaisse() {
+    document.querySelectorAll("[data-form-caisse]").forEach(function (f) { f.hidden = true; });
+  }
+
+  function messageClient(c) {
+    const prenom = (c.nom_client || "").split(" ")[0];
+    return "Bonjour " + prenom + ", ici SORETOUL MARKET 😊 Merci pour ta commande " + c.numero +
+      " (" + formaterPrix(c.total) + "). Je te confirme la livraison : à quelle heure es-tu disponible ?";
+  }
+
+  function dessinerCommandes() {
+    const q = sansAccents(($("[data-recherche-commande]").value || "").trim());
+    const liste = donnees.commandes.filter(function (c) {
+      if (filtreStatut && c.statut !== filtreStatut) return false;
+      if (!q) return true;
+      return sansAccents(c.numero + " " + c.nom_client + " " + (c.telephone || "") + " " + (c.adresse || "")).includes(q);
+    });
+    document.querySelectorAll("[data-statut]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.statut === filtreStatut ? "true" : "false"); });
+    $("[data-liste-commandes]").innerHTML = liste.length ? liste.map(function (c) {
+      const s = STATUTS[c.statut];
+      const b = bilan([c]);
+      const manuel = c.canal === "MANUEL";
+      return '<article class="commande commande-admin" data-id="' + c.id + '">' +
+        '<div class="commande-tete"><b>' + echapper(c.numero) + "</b><span>" + (manuel ? dateCourte(c.created_at) : dateHeure(c.created_at)) + "</span>" +
+          (manuel ? '<span class="etiquette-manuel">Ajoutée par toi</span>' : "") +
+          '<span class="statut statut-' + s.classe + '">' + s.texte + "</span></div>" +
+        '<div class="commande-client">' +
+          "<p><b>" + echapper(c.nom_client) + "</b>" + (c.telephone ? " · " + echapper(c.telephone) : "") + "</p>" +
+          (c.adresse ? "<p>" + icone("lieu") + echapper(c.adresse) + (c.zone ? " — " + echapper(c.zone) : "") + "</p>" : "") +
+          "<p>" + icone("paiement") + (PAIEMENTS[c.mode_paiement] || c.mode_paiement) + (c.user_id ? ' · <span class="etiquette-compte">a un compte</span>' : "") + "</p>" +
+          (c.note ? '<p class="commande-note">« ' + echapper(c.note) + " »</p>" : "") +
+        "</div>" +
+        '<ul class="commande-lignes">' + (c.commande_lignes || []).map(function (l) {
+          const x = parts(l);
+          return "<li><span>" + l.quantite + " × " + echapper(l.nom_produit) +
+            (x.partenaire ? '<small class="ligne-partenaire">Partenaire : ' + formaterPrix(x.soretoul) + " pour toi · " + formaterPrix(x.reverser) + " à reverser</small>" : "") +
+            "</span><span>" + formaterPrix(x.vente) + "</span></li>";
+        }).join("") +
+          (c.reduction ? '<li class="ligne-reduction"><span>Réduction accordée</span><span>− ' + formaterPrix(c.reduction) + "</span></li>" : "") +
+          (manuel ? "" : "<li><span>Livraison</span><span>" + (c.frais_livraison === null ? "à confirmer" : formaterPrix(c.frais_livraison)) + "</span></li>") + "</ul>" +
+        '<div class="commande-pied"><span>' + (b.reverser ? "Pour toi " + formaterPrix(b.soretoul) + " · à reverser " + formaterPrix(b.reverser) : "") + "</span><b>" + (c.reduction ? "Encaissé " + formaterPrix(c.total - c.reduction) : "Total " + formaterPrix(c.total)) + "</b></div>" +
+        (c.statut === "EN_ATTENTE" ? '<label class="champ-reduction">Réduction accordée (F)<input type="number" min="0" max="' + c.sous_total + '" step="100" inputmode="numeric" placeholder="0" data-reduction="' + c.id + '"></label>' : "") +
+        '<div class="commande-actions">' +
+          (telWa(c.telephone) ? '<a class="btn btn-whatsapp" href="https://wa.me/' + telWa(c.telephone) + "?text=" + encodeURIComponent(messageClient(c)) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Écrire</a>" +
+            '<a class="btn btn-contour" href="tel:+' + telWa(c.telephone) + '">' + icone("telephone") + "Appeler</a>" : "") +
+          (c.statut === "EN_ATTENTE" ? '<button class="btn btn-principal" type="button" data-livrer="' + c.id + '">' + icone("coche") + "Livrée</button>" : "") +
+          (c.statut !== "ANNULEE" ? '<button class="btn btn-annuler" type="button" data-annuler="' + c.id + '">Annuler</button>' : "") +
+        "</div>" +
+      "</article>";
+    }).join("") : '<p class="admin-vide">Aucune commande ici.</p>';
+  }
+
+  async function changerStatut(id, action) {
+    const c = donnees.commandes.find(function (x) { return x.id === id; });
+    let reduction = 0;
+    if (action === "livrer") {
+      const champ = document.querySelector('[data-reduction="' + id + '"]');
+      reduction = champ && champ.value !== "" ? parseInt(champ.value, 10) : 0;
+      if (isNaN(reduction) || reduction < 0 || reduction > c.sous_total) { Panier.notifier("La réduction doit être entre 0 et " + formaterPrix(c.sous_total) + "."); return; }
+    }
+    if (apercu) {
+      const signe = action === "livrer" ? -1 : (c.statut === "VALIDEE" ? 1 : 0);
+      (c.commande_lignes || []).forEach(function (l) {
+        (COMPOSITION_EXEMPLE[l.produit_id] || [l.produit_id]).forEach(function (id) {
+          const p = produitParId(id);
+          if (p && !p.est_pack) p.stock_restant = Math.max(0, p.stock_restant + signe * l.quantite);
+        });
+      });
+      c.statut = action === "livrer" ? "VALIDEE" : "ANNULEE";
+      if (action === "livrer") { c.validee_le = new Date().toISOString(); c.reduction = reduction; }
+      calculerExemple();
+      dessinerTout();
+      Panier.notifier(c.numero + (action === "livrer" ? " : livrée" : " : annulée"));
+      return;
+    }
+    const r = action === "livrer"
+      ? await sb.rpc("valider_commande", { p_commande_id: id, p_reduction: reduction })
+      : await sb.rpc("annuler_commande", { p_commande_id: id });
+    if (r.error) { erreur(r.error); return; }
+    Panier.notifier(c.numero + (action === "livrer" ? " : livrée, stock mis à jour" : " : annulée"));
+    charger();
+  }
+
+  /* ---------- 3. Produits & stock ---------- */
+  function champ(libelle, nom, valeur, options) {
+    options = options || {};
+    return "<label>" + libelle + '<input name="' + nom + '" type="number" min="0" step="1" inputmode="numeric" value="' +
+      (valeur === null || valeur === undefined ? "" : valeur) + '"' + (options.vide ? ' placeholder="' + options.vide + '"' : "") +
+      (options.requis ? " required" : "") + (options.bloque ? ' disabled title="' + options.bloque + '"' : "") + "></label>";
+  }
+  function teteProduit(p, sous) {
+    const local = CATALOGUE.find(function (x) { return x.slug === p.slug; }) || {};
+    return '<div class="ligne-produit-tete"><img src="' + echapper(local.image || p.image || "images/logo-icone.png") + '" alt="" width="56" height="56">' +
+      '<div class="ligne-produit-nom"><b>' + echapper(p.nom) + "</b><small>" + sous + "</small></div></div>";
+  }
+  function piedProduit(p) {
+    return '<div class="ligne-produit-actions"><label class="case"><input name="actif" type="checkbox"' + (p.actif ? " checked" : "") + "> En vente</label>" +
+      '<button class="btn btn-principal" type="submit">Enregistrer</button></div>';
+  }
+  function marge(p) {
+    if (p.cout_revient === null || p.cout_revient === undefined) return p.est_pack ? "Pack · remplis les coûts d'achat des produits du pack" : "Ajoute ton coût d'achat pour voir ton bénéfice";
+    const benef = p.prix - p.cout_revient;
+    return (p.est_pack ? "Pack · " : "") + "Coût de revient " + formaterPrix(p.cout_revient) + " · <b class=\"benef\">Bénéfice " + formaterPrix(benef) +
+      (p.prix ? " (" + (Math.round(benef / p.prix * 1000) / 10).toLocaleString("fr-FR") + " %)" : "") + "</b>";
+  }
+
+  // Coût des articles d'un pack (sans l'emballage) = coût de revient − emballage & cadeaux
+  function coutArticlesPack(p) {
+    return p.cout_revient === null || p.cout_revient === undefined ? null : p.cout_revient - (p.cout_extra || 0);
+  }
+
+  // Contenu d'un pack : [{ produit, quantite }]
+  function composants(pack) {
+    return donnees.packs.filter(function (x) { return x.pack_id === pack.id; })
+      .map(function (x) { return { produit: produitParId(x.composant_id), quantite: x.quantite || 1 }; })
+      .filter(function (x) { return x.produit; });
+  }
+  function infoCalcul(titre, valeur, detail) {
+    return '<p class="info-calcul"><span>' + titre + "</span><b>" + valeur + "</b>" + (detail ? "<small>" + detail + "</small>" : "") + "</p>";
+  }
+  // Stock d'un pack = combien de packs tu peux faire avec tes articles
+  function stockPack(p) {
+    const comp = composants(p);
+    const n = p.stock_disponible === undefined ? 0 : p.stock_disponible;
+    const limites = comp.filter(function (x) { return Math.floor(x.produit.stock_restant / x.quantite) === n; })
+      .map(function (x) { return x.produit.nom.replace(/ (dentaire|à dents électrique|de brosses à dents|3 en 1 inoxydable)$/, "") + "\u00a0(" + x.produit.stock_restant + "\u00a0en stock)"; });
+    return infoCalcul("Stock du pack", pluriel(n, "pack") + " possible" + (n > 1 ? "s" : ""),
+      limites.length ? (n ? "Limité par " : "Épuisé : ") + limites.join(", ") : "");
+  }
+
+  function dessinerProduits() {
+    const propres = donnees.produits.filter(function (p) { return !estPartenaire(p); });
+    const partenaires = donnees.produits.filter(estPartenaire);
+
+    $("[data-liste-produits]").innerHTML = propres.map(function (p) {
+      const faible = !p.est_pack && p.stock_restant <= SEUIL_STOCK;
+      return '<form class="ligne-produit' + (p.actif ? "" : " en-pause") + '" data-produit="' + p.id + '">' +
+        teteProduit(p, (faible ? '<span class="note-stock">' + (p.stock_restant === 0 ? "Épuisé" : "Stock faible") + "</span> · " : "") + marge(p)) +
+        '<div class="ligne-produit-champs">' +
+          champ("Prix (F)", "prix", p.prix, { requis: true }) +
+          champ("Prix barré", "prix_barre", p.prix_barre, { vide: "—" }) +
+          (p.est_pack
+            ? infoCalcul("Coût des articles", coutArticlesPack(p) === null ? "—" : formaterPrix(coutArticlesPack(p)), "calculé tout seul")
+            : champ("Coût d'achat", "cout_achat", p.cout_achat, { vide: "à remplir" })) +
+          champ("Emballage & cadeaux", "cout_extra", p.cout_extra, { vide: "0", pas: 1 }) +
+          (p.est_pack ? stockPack(p) : champ("Stock", "stock", p.stock_restant, { pas: 1, requis: true })) +
+        "</div>" + piedProduit(p) +
+      "</form>";
+    }).join("");
+
+    $("[data-liste-partenaires]").innerHTML = partenaires.length ? partenaires.map(function (p) {
+      const com = p.commission_unitaire === null || p.commission_unitaire === undefined ? COMMISSION_DEFAUT : p.commission_unitaire;
+      return '<form class="ligne-produit ligne-partenaire-produit' + (p.actif ? "" : " en-pause") + '" data-produit="' + p.id + '">' +
+        teteProduit(p, badgePartenaire(com)) +
+        '<div class="ligne-produit-champs">' +
+          champ("Prix de vente (F)", "prix", p.prix, { requis: true }) +
+          champ("Ma commission / vente", "commission", com, { requis: true }) +
+          champ("Stock indicatif", "stock", p.stock_restant, { pas: 1, requis: true }) +
+          '<p class="a-reverser"><span>À reverser / vente</span><b data-reverser>' + formaterPrix(Math.max(0, p.prix - com)) + "</b></p>" +
+        "</div>" + piedProduit(p) +
+      "</form>";
+    }).join("") : '<p class="admin-vide">Aucun produit partenaire.</p>';
+  }
+
+  // « À reverser » se met à jour pendant que tu tapes
+  document.addEventListener("input", function (e) {
+    const f = e.target.closest(".ligne-partenaire-produit");
+    if (!f) return;
+    const prix = parseInt(f.prix.value, 10) || 0, com = parseInt(f.commission.value, 10) || 0;
+    $("[data-reverser]", f).textContent = formaterPrix(Math.max(0, prix - com));
+  });
+
+  document.addEventListener("submit", async function (e) {
+    const f = e.target.closest("[data-produit]");
+    if (!f) return;
+    e.preventDefault();
+    const id = Number(f.dataset.produit);
+    const p = produitParId(id);
+    const entier = function (champ) { return champ && champ.value !== "" ? parseInt(champ.value, 10) : null; };
+    const maj = { prix: entier(f.prix), actif: f.actif.checked };
+    if (maj.prix === null || isNaN(maj.prix) || maj.prix < 0) { Panier.notifier("Vérifie le prix."); return; }
+    if (!p.est_pack) {
+      maj.stock_restant = entier(f.stock);
+      if (maj.stock_restant === null || isNaN(maj.stock_restant) || maj.stock_restant < 0) { Panier.notifier("Vérifie le stock."); return; }
+    }
+    if (estPartenaire(p)) {
+      maj.commission_unitaire = entier(f.commission);
+      if (maj.commission_unitaire === null || isNaN(maj.commission_unitaire) || maj.commission_unitaire < 0) { Panier.notifier("Vérifie ta commission."); return; }
+      if (maj.commission_unitaire > maj.prix) { Panier.notifier("La commission ne peut pas dépasser le prix de vente."); return; }
+    } else {
+      maj.prix_barre = entier(f.prix_barre);
+      if (maj.prix_barre !== null && maj.prix_barre <= maj.prix) { Panier.notifier("Le prix barré doit être plus grand que le prix."); return; }
+      if (!p.est_pack) {
+        maj.cout_achat = entier(f.cout_achat);
+        if (maj.cout_achat !== null && (isNaN(maj.cout_achat) || maj.cout_achat < 0)) { Panier.notifier("Vérifie le coût d'achat."); return; }
+      }
+      maj.cout_extra = entier(f.cout_extra);
+      if (maj.cout_extra !== null && (isNaN(maj.cout_extra) || maj.cout_extra < 0)) { Panier.notifier("Vérifie l'emballage & cadeaux."); return; }
+    }
+    if (apercu) { Object.assign(p, maj); calculerExemple(); dessinerTout(); Panier.notifier(p.nom + " : enregistré"); return; }
+    const r = await sb.from("produits").update(maj).eq("id", id);
+    if (r.error) { erreur(r.error); return; }
+    Panier.notifier(p.nom + " : enregistré");
+    charger();
+  });
+
+  /* ---------- 4. Clients ---------- */
+  function clients() {
+    // Un client = un numéro de téléphone (avec ou sans compte)
+    const parTel = {};
+    donnees.commandes.slice().reverse().forEach(function (c) {
+      const k = c.telephone;
+      if (!k) return;   // vente ajoutée sans numéro
+      const x = parTel[k] || (parTel[k] = { nom: c.nom_client, telephone: k, commandes: 0, depense: 0, derniere: c.created_at, compte: false, zone: "", quartier: "", email: "" });
+      x.nom = c.nom_client;
+      x.zone = c.zone || x.zone;
+      x.quartier = c.adresse || x.quartier;
+      x.email = c.email || x.email;
+      if (c.statut !== "ANNULEE") x.commandes += 1;
+      if (c.statut === "VALIDEE") x.depense += c.sous_total - (c.reduction || 0);
+      x.derniere = c.created_at;
+      x.derniereManuelle = c.canal === "MANUEL";   // vente ajoutée : on connaît le jour, pas l'heure
+      if (c.user_id) x.compte = true;
+      if (c.accepte_marketing) x.promosCommande = true;   // case cochée dans le panier
+    });
+    const profils = {};
+    donnees.profils.forEach(function (p) { if (p.telephone) profils[p.telephone.replace(/[^0-9]/g, "").slice(-9)] = p; });
+    return Object.keys(parTel).map(function (k) {
+      const x = parTel[k], pr = profils[k.replace(/[^0-9]/g, "").slice(-9)];
+      x.promos = !!(x.promosCommande || (pr && pr.accepte_marketing));
+      if (pr) { x.email = x.email || pr.email || ""; x.quartier = x.quartier || pr.quartier || ""; }
+      return x;
+    }).sort(function (a, b) { return b.depense - a.depense; });
+  }
+
+  function dessinerClients() {
+    const q = sansAccents(($("[data-recherche-client]").value || "").trim());
+    const tout = clients();
+    const liste = tout.filter(function (c) {
+      return !q || sansAccents([c.nom, c.telephone, c.telephone.replace(/[^0-9]/g, ""), c.quartier, c.zone, c.email].join(" ")).includes(q);
+    });
+    $("[data-nb-clients]").textContent = q ? liste.length + " sur " + pluriel(tout.length, "client") : pluriel(tout.length, "client");
+    $("[data-table-clients]").innerHTML =
+      "<thead><tr><th>Client</th><th>Téléphone</th><th>Quartier</th><th>Commandes</th><th>Total acheté</th><th>Dernière commande</th><th>Promos</th></tr></thead><tbody>" +
+      (liste.length ? liste.map(function (c) {
+        // data-titre : sur téléphone, chaque client devient une carte (rien n'est coupé)
+        return '<tr><td class="client-nom"><b>' + echapper(c.nom) + "</b>" + (c.compte ? ' <span class="etiquette-compte">compte</span>' : "") + (c.email ? "<small>" + echapper(c.email) + "</small>" : "") + "</td>" +
+          '<td data-titre="Téléphone">' + (telWa(c.telephone)
+            ? '<a href="https://wa.me/' + telWa(c.telephone) + '" target="_blank" rel="noopener">' + echapper(c.telephone) + "</a>"
+            : '<span>' + echapper(c.telephone) + "<small>masqué dans l'aperçu</small></span>") + "</td>" +
+          '<td data-titre="Quartier"><span>' + echapper(c.quartier) + "<small>" + echapper(c.zone) + "</small></span></td>" +
+          '<td data-titre="Commandes">' + c.commandes + '</td><td data-titre="Total acheté">' + formaterPrix(c.depense) + '</td><td data-titre="Dernière commande">' + (c.derniereManuelle ? dateCourte(c.derniere) : dateHeure(c.derniere)) + '</td><td data-titre="Promos">' + (c.promos ? "Oui" : "—") + "</td></tr>";
+      }).join("") : '<tr><td colspan="7" class="admin-vide">Aucun client ne correspond à « ' + echapper($("[data-recherche-client]").value.trim()) + " ».</td></tr>") + "</tbody>";
+  }
+
+  /* ---------- Export Excel (fichier CSV qui s'ouvre dans Excel) ---------- */
+  // Fenêtre d'export : « Télécharger (Excel) » ou « Copier pour Google Sheets »
+  const dansApercu = (function () { try { return window.self !== window.top; } catch (e) { return true; } })();
+  let exportEnCours = null;
+  function exporter(nom, titre, lignes) {
+    exportEnCours = { nom: nom, lignes: lignes };
+    // Texte séparé par des tabulations : se colle directement en colonnes dans Google Sheets
+    const texte = lignes.map(function (l) {
+      return l.map(function (v) { return String(v === null || v === undefined ? "" : v).replace(/[\t\r\n]+/g, " "); }).join("\t");
+    }).join("\n");
+    exportEnCours.texte = texte;
+    $("[data-export-titre]").textContent = titre;
+    $("[data-export-resume]").textContent = pluriel(lignes.length - 1, "ligne") + " · colonnes : " + lignes[0].join(", ");
+    $("[data-export-texte]").value = texte;
+    $("[data-export-note]").hidden = !dansApercu;
+    $("[data-export-telecharger]").hidden = dansApercu;
+    $("[data-export-copier]").classList.toggle("btn-principal", dansApercu);
+    $("[data-export-copier]").classList.toggle("btn-contour", !dansApercu);
+    $("[data-fenetre-export]").hidden = false;
+    $(dansApercu ? "[data-export-copier]" : "[data-export-telecharger]").focus();
+  }
+  function fermerExport() { $("[data-fenetre-export]").hidden = true; exportEnCours = null; }
+  async function copierExport() {
+    const zone = $("[data-export-texte]");
+    try {
+      await navigator.clipboard.writeText(exportEnCours.texte);
+    } catch (e) {
+      // Copie refusée : on sélectionne le texte pour une copie à la main
+      zone.closest("details").open = true;
+      zone.focus(); zone.select();
+      Panier.notifier("Copie bloquée : appuie longtemps sur le texte puis « Copier ».");
+      return;
+    }
+    Panier.notifier("Copié ! Colle-le dans ton Google Sheet (case A1).");
+  }
+  document.addEventListener("click", function (e) {
+    if (e.target.closest("[data-export-telecharger]") && exportEnCours) { telecharger(exportEnCours.nom, exportEnCours.lignes); fermerExport(); }
+    if (e.target.closest("[data-export-copier]") && exportEnCours) copierExport();
+    if (e.target.closest("[data-export-fermer]") || e.target.matches("[data-fenetre-export]")) fermerExport();
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && exportEnCours) fermerExport(); });
+
+  function telecharger(nom, lignes) {
+    const csv = "﻿" + lignes.map(function (l) {
+      return l.map(function (v) { return '"' + String(v === null || v === undefined ? "" : v).replace(/"/g, '""') + '"'; }).join(";");
+    }).join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = nom + "-" + aujourdhui() + ".csv";
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  document.addEventListener("click", function (e) {
+    const ex = e.target.closest("[data-export]");
+    if (ex && ex.dataset.export === "commandes") {
+      exporter("soretoul-commandes", "Exporter les commandes", [["Numéro", "Date", "Source", "Statut", "Client", "Téléphone", "Adresse", "Zone", "Paiement", "Articles", "Sous-total", "Réduction", "Mon CA & commissions", "À reverser partenaire", "Livraison", "Total", "Note"]]
+        .concat(donnees.commandes.map(function (c) {
+          const b = bilan([c]);
+          return [c.numero, new Date(c.created_at).toLocaleString("fr-FR"), c.canal === "MANUEL" ? "Ajoutée par toi" : "Site", STATUTS[c.statut].texte, c.nom_client, c.telephone, c.adresse, c.zone,
+            PAIEMENTS[c.mode_paiement], (c.commande_lignes || []).map(function (l) { return l.quantite + " x " + l.nom_produit; }).join(" + "),
+            c.sous_total, c.reduction || 0, b.soretoul, b.reverser, c.frais_livraison, c.total, c.note];
+        })));
+    }
+    if (ex && ex.dataset.export === "promos") {
+      // Liste pour tes e-mails marketing : seulement les clients qui ont dit oui aux promos
+      const liste = clients().filter(function (c) { return c.promos && c.email; });
+      if (!liste.length) { Panier.notifier("Aucun client avec e-mail n'a encore accepté les promos."); return; }
+      exporter("soretoul-emails-promos", "E-mails promos", [["E-mail", "Prénom", "Nom complet", "Téléphone", "Zone", "Total acheté"]]
+        .concat(liste.map(function (c) { return [c.email, (c.nom || "").split(" ")[0], c.nom, c.telephone, c.zone, c.depense]; })));
+    }
+    if (ex && ex.dataset.export === "clients") {
+      exporter("soretoul-clients", "Exporter les clients", [["Client", "Téléphone", "E-mail", "Quartier", "Zone", "Commandes", "Total acheté", "Dernière commande", "A un compte", "Accepte les promos"]]
+        .concat(clients().map(function (c) {
+          return [c.nom, c.telephone, c.email, c.quartier, c.zone, c.commandes, c.depense, new Date(c.derniere).toLocaleDateString("fr-FR"), c.compte ? "Oui" : "Non", c.promos ? "Oui" : "Non"];
+        })));
+    }
+    const onglet = e.target.closest("[data-onglet]") || e.target.closest("[data-aller]");
+    if (onglet) ouvrirOnglet(onglet.dataset.onglet || onglet.dataset.aller);
+    const st = e.target.closest("[data-statut]");
+    if (st) { filtreStatut = st.dataset.statut; dessinerCommandes(); }
+    const liv = e.target.closest("[data-livrer]");
+    if (liv) changerStatut(liv.dataset.livrer, "livrer");
+    const an = e.target.closest("[data-annuler]");
+    if (an) {
+      // Deux touches pour annuler (pas de fenêtre de confirmation : elle est bloquée dans certaines applis)
+      if (an.dataset.confirme) changerStatut(an.dataset.annuler, "annuler");
+      else {
+        const c = donnees.commandes.find(function (x) { return x.id === an.dataset.annuler; });
+        an.dataset.confirme = "1";
+        an.classList.add("btn-annuler-confirme");
+        an.textContent = c && c.statut === "VALIDEE" ? "Sûre ? Touche encore (stock remis)" : "Sûre ? Touche encore";
+        setTimeout(function () {
+          if (!an.isConnected) return;
+          delete an.dataset.confirme;
+          an.classList.remove("btn-annuler-confirme");
+          an.textContent = "Annuler";
+        }, 5000);
+      }
+    }
+
+    // Caisse
+    const oc = e.target.closest("[data-ouvrir-caisse]");
+    if (oc) {
+      const f = $('[data-form-caisse="' + oc.dataset.ouvrirCaisse + '"]');
+      const ouvert = !f.hidden;
+      fermerFormsCaisse();
+      if (!ouvert) {
+        f.reset();
+        if (f.date) { f.date.value = aujourdhui(); f.date.max = aujourdhui(); }
+        f.hidden = false;
+        f.montant.focus();
+      }
+    }
+    if (e.target.closest("[data-fermer-form]")) fermerFormsCaisse();
+    const sup = e.target.closest("[data-supprimer-mvt]");
+    if (sup) {
+      // Deux touches pour supprimer (pas de fenêtre de confirmation)
+      if (sup.dataset.confirme) supprimerMouvement(sup.dataset.supprimerMvt);
+      else { sup.dataset.confirme = "1"; sup.textContent = "Sûre ? Touche encore"; }
+    }
+
+    // Ajouter une vente
+    if (e.target.closest("[data-ouvrir-vente]")) ouvrirVente();
+    if (e.target.closest("[data-fermer-vente]")) $("[data-form-vente]").hidden = true;
+    if (e.target.closest("[data-vente-ligne]")) { ajouterLigneVente(); majTotalVente(); }
+    const enl = e.target.closest("[data-enlever-ligne]");
+    if (enl) {
+      if (document.querySelectorAll(".vente-ligne").length > 1) enl.closest(".vente-ligne").remove();
+      majTotalVente();
+    }
+  });
+
+  document.addEventListener("submit", async function (e) {
+    const f = e.target.closest("[data-form-caisse]");
+    if (!f) return;
+    e.preventDefault();
+    if (!f.reportValidity()) return;
+    const montant = parseInt(f.montant.value, 10);
+    const recompter = f.dataset.formCaisse === "recompter";
+    const m = {
+      type: recompter ? "DEPART" : f.type.value,
+      montant: montant,
+      le: recompter ? new Date().toISOString() : momentDe(f.date.value),
+      remarque: f.remarque.value.trim() || null
+    };
+    if (!recompter && f.date.value > aujourdhui()) { Panier.notifier("La date ne peut pas être dans le futur."); return; }
+    const bouton = f.querySelector('[type="submit"]');
+    bouton.disabled = true;
+    const ok = await ajouterMouvement(m);
+    bouton.disabled = false;
+    if (!ok) return;
+    fermerFormsCaisse();
+    Panier.notifier(recompter ? "Caisse enregistrée : " + formaterPrix(montant) : CAISSE[m.type].texte + " noté : " + formaterPrix(montant));
+  });
+
+  /* ---------- Ajouter une vente faite hors du site ---------- */
+  function produitsVendables() {
+    return donnees.produits.filter(function (p) { return p.actif; }).sort(function (a, b) { return (a.ordre || 0) - (b.ordre || 0) || a.id - b.id; });
+  }
+  function ajouterLigneVente() {
+    const options = produitsVendables().map(function (p) {
+      const stock = p.stock_disponible === undefined ? p.stock_restant : p.stock_disponible;
+      return '<option value="' + echapper(p.slug) + '"' + (stock > 0 ? "" : " disabled") + ">" + echapper(p.nom) + " — " + formaterPrix(p.prix) + (stock > 0 ? "" : " (épuisé)") + "</option>";
+    }).join("");
+    $("[data-vente-articles]").insertAdjacentHTML("beforeend",
+      '<div class="vente-ligne"><label>Article<select name="slug" required><option value="">Choisis…</option>' + options + "</select></label>" +
+      '<label>Qté<input name="quantite" type="number" min="1" max="50" step="1" value="1" inputmode="numeric" required></label>' +
+      '<button class="btn-enlever" type="button" data-enlever-ligne aria-label="Enlever cet article">×</button></div>');
+  }
+  function ouvrirVente() {
+    const f = $("[data-form-vente]");
+    if (!f.hidden) { f.hidden = true; return; }
+    f.reset();
+    $("[data-vente-articles]").innerHTML = "";
+    ajouterLigneVente();
+    f.date.value = aujourdhui();
+    f.date.max = aujourdhui();
+    f.hidden = false;
+    majTotalVente();
+    f.querySelector("select").focus();
+  }
+  function lireVente() {
+    const f = $("[data-form-vente]");
+    const articles = [];
+    f.querySelectorAll(".vente-ligne").forEach(function (l) {
+      const slug = l.querySelector("select").value, q = parseInt(l.querySelector("input").value, 10);
+      if (slug && q > 0) articles.push({ slug: slug, quantite: q });
+    });
+    let st = 0, rev = 0;
+    articles.forEach(function (a) {
+      const p = donnees.produits.find(function (x) { return x.slug === a.slug; });
+      if (!p) return;
+      st += p.prix * a.quantite;
+      const x = parts({ produit_id: p.id, prix_unitaire: p.prix, quantite: a.quantite });
+      rev += x.reverser;
+    });
+    const reduction = f.reduction.value === "" ? 0 : parseInt(f.reduction.value, 10);
+    return { f: f, articles: articles, sousTotal: st, reverser: rev, reduction: reduction };
+  }
+  function majTotalVente() {
+    const v = lireVente();
+    $("[data-vente-total]").innerHTML = v.articles.length
+      ? "Encaissé : <b>" + formaterPrix(v.sousTotal - (v.reduction || 0)) + "</b>" + (v.reduction ? " <small>(" + formaterPrix(v.sousTotal) + " − " + formaterPrix(v.reduction) + " de réduction)</small>" : "") +
+        (v.reverser ? "<small>Dont " + formaterPrix(v.reverser) + " à reverser au partenaire</small>" : "")
+      : "Choisis au moins un article.";
+  }
+  document.addEventListener("input", function (e) { if (e.target.closest("[data-form-vente]")) majTotalVente(); });
+  document.addEventListener("change", function (e) { if (e.target.closest("[data-form-vente]")) majTotalVente(); });
+
+  document.addEventListener("submit", async function (e) {
+    const f = e.target.closest("[data-form-vente]");
+    if (!f) return;
+    e.preventDefault();
+    if (!f.reportValidity()) return;
+    const v = lireVente();
+    if (!v.articles.length) { Panier.notifier("Choisis au moins un article."); return; }
+    if (isNaN(v.reduction) || v.reduction < 0 || v.reduction > v.sousTotal) { Panier.notifier("La réduction doit être entre 0 et " + formaterPrix(v.sousTotal) + "."); return; }
+    if (f.date.value > aujourdhui()) { Panier.notifier("La date de la vente ne peut pas être dans le futur."); return; }
+    const vente = { articles: v.articles, date: f.date.value, reduction: v.reduction, paiement: f.paiement.value,
+      nom: f.nom.value.trim(), telephone: f.telephone.value.trim(), note: f.note.value.trim() };
+    const bouton = f.querySelector('[type="submit"]');
+    let numero;
+    if (apercu) {
+      try { numero = venteExemple(vente).numero; } catch (err) { Panier.notifier(err.message); return; }
+      calculerExemple();
+    } else {
+      bouton.disabled = true;
+      const r = await sb.rpc("vente_directe", {
+        p_articles: vente.articles, p_date: vente.date, p_reduction: vente.reduction, p_paiement: vente.paiement,
+        p_nom: vente.nom || null, p_telephone: vente.telephone || null, p_note: vente.note || null
+      });
+      bouton.disabled = false;
+      if (r.error) { erreur(r.error); return; }
+      numero = r.data && r.data.numero;
+    }
+    f.hidden = true;
+    filtreStatut = "VALIDEE";   // la vente apparaît dans « Livrées »
+    Panier.notifier("Vente " + (numero || "") + " enregistrée · stock et caisse mis à jour");
+    if (apercu) dessinerTout(); else charger();
+  });
+  document.addEventListener("keydown", function (e) {
+    const t = e.target.closest && e.target.closest("[data-aller]");
+    if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ouvrirOnglet(t.dataset.aller); }
+  });
+  $("[data-recherche-commande]").addEventListener("input", dessinerCommandes);
+  $("[data-recherche-client]").addEventListener("input", dessinerClients);
+  $("[data-periode]").addEventListener("change", function (e) {
+    periode = e.target.value;
+    garder(CLE_PERIODE, periode);
+    dessinerBord();
+  });
+
+  function ouvrirOnglet(nom) {
+    document.querySelectorAll("[data-onglet]").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.onglet === nom ? "true" : "false"); });
+    document.querySelectorAll("[data-panneau]").forEach(function (p) { p.hidden = p.dataset.panneau !== nom; });
+  }
+
+  /* ---------- Nouvelle commande en direct : petit son + message ---------- */
+  function bip() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.18].forEach(function (t) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.15, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.15);
+        o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.16);
+      });
+    } catch (e) { /* pas de son possible */ }
+  }
+  function ecouter() {
+    sb.channel("admin-commandes")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "commandes" }, function (m) {
+        if (m.new && m.new.canal === "MANUEL") return;   // vente ajoutée par toi
+        bip();
+        Panier.notifier("Nouvelle commande " + (m.new && m.new.numero ? m.new.numero : "") + " !");
+        setTimeout(charger, 1500);   // le temps que les lignes de la commande soient écrites
+      })
+      .subscribe();
+  }
+
+  /* ---------- Connexion ---------- */
+  const formConnexion = $('[data-form="connexion"]');
+  formConnexion.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    const m = $("[data-message]", formConnexion);
+    m.hidden = true;
+    if (!formConnexion.reportValidity()) return;
+    const r = await sb.auth.signInWithPassword({ email: formConnexion.email.value.trim(), password: formConnexion.mdp.value });
+    if (r.error) { m.textContent = /Invalid login/i.test(r.error.message) ? "E-mail ou mot de passe incorrect." : r.error.message; m.hidden = false; }
+  });
+  $("[data-deconnexion]").addEventListener("click", function () { if (sb) sb.auth.signOut(); });
+
+  async function entrer(session) {
+    if (!session) { montrer("connexion"); $("[data-deconnexion]").hidden = true; return; }
+    $("[data-deconnexion]").hidden = false;
+    const admin = await sb.rpc("is_admin");
+    if (admin.data !== true) { montrer("refuse"); return; }
+    montrer("admin");
+    await charger();
+    ecouter();
+  }
+
+  /* ---------- Données d'exemple (aperçu seulement) ---------- */
+  // Contenu des packs (comme dans la base) : sert au stock et au coût des packs
+  const COMPOSITION_EXEMPLE = { 1: [5, 6, 7, 8], 2: [5, 6, 7], 3: [5, 6], 4: [5, 7] };
+  function calculerExemple() {
+    donnees.produits.forEach(function (p) {
+      if (p.est_pack) {
+        const comp = COMPOSITION_EXEMPLE[p.id].map(produitParId);
+        p.stock_disponible = Math.min.apply(null, comp.map(function (c) { return c.stock_restant; }));
+        p.cout_revient = comp.some(function (c) { return c.cout_achat === null; }) ? null
+          : comp.reduce(function (t, c) { return t + c.cout_achat; }, 0) + (p.cout_extra || 0);
+      } else {
+        p.stock_disponible = p.stock_restant;
+        p.cout_revient = estPartenaire(p) || p.cout_achat === null ? null : p.cout_achat + (p.cout_extra || 0);
+      }
+    });
+  }
+  // Vente ajoutée à la main, comme vente_directe dans la base : prix relus, stock vérifié puis retiré
+  let numeroExemple = 1081;
+  function venteExemple(v) {
+    const besoins = {};
+    const lignes = v.articles.map(function (a) {
+      const p = donnees.produits.find(function (x) { return x.slug === a.slug; });
+      if (!p) throw new Error("Un produit n'existe plus.");
+      (COMPOSITION_EXEMPLE[p.id] || [p.id]).forEach(function (id) { besoins[id] = (besoins[id] || 0) + a.quantite; });
+      return { nom_produit: p.nom, quantite: a.quantite, prix_unitaire: p.prix, produit_id: p.id, type_vente: p.type_vente,
+        commission_unitaire: estPartenaire(p) ? p.commission_unitaire : null, cout_unitaire: estPartenaire(p) ? null : p.cout_revient };
+    });
+    Object.keys(besoins).forEach(function (id) {
+      const p = produitParId(Number(id));
+      if (p.stock_restant < besoins[id]) throw new Error("Stock insuffisant pour « " + p.nom + " » (il en reste " + p.stock_restant + ").");
+    });
+    Object.keys(besoins).forEach(function (id) { produitParId(Number(id)).stock_restant -= besoins[id]; });
+    const st = somme(lignes, function (l) { return l.prix_unitaire * l.quantite; });
+    const quand = momentDe(v.date);
+    const c = { id: "v" + numeroExemple, numero: "SM-" + numeroExemple++, canal: "MANUEL", created_at: quand, validee_le: quand, statut: "VALIDEE",
+      nom_client: v.nom || "Client", telephone: v.telephone || null, adresse: null, zone: null, email: null, accepte_marketing: false,
+      mode_paiement: v.paiement, user_id: null, note: v.note || null, sous_total: st, frais_livraison: 0, total: st, reduction: v.reduction || 0, commande_lignes: lignes };
+    donnees.commandes.push(c);
+    donnees.commandes.sort(function (a, b) { return Date.parse(b.created_at) - Date.parse(a.created_at); });
+    return c;
+  }
+
+  // Aperçu : si js/apercu-reel.js existe (copie privée, jamais sur le site), on montre
+  // tes vraies ventes ; sinon des données d'exemple.
+  function chargerExemple() {
+    const reel = window.SORETOUL_APERCU_REEL;
+    const ex = exemple(!!reel);
+    const packs = [];
+    Object.keys(COMPOSITION_EXEMPLE).forEach(function (id) {
+      COMPOSITION_EXEMPLE[id].forEach(function (c) { packs.push({ pack_id: Number(id), composant_id: c, quantite: 1 }); });
+    });
+    donnees = { commandes: reel ? [] : ex.commandes, produits: ex.produits, profils: [], caisse: reel ? [] : ex.caisse, packs: packs };
+    if (reel) {
+      donnees.produits.forEach(function (p) {
+        const c = reel.couts[p.slug];
+        if (c) { p.cout_achat = c[0]; p.cout_extra = c[1]; }
+        if (reel.stock[p.slug] !== undefined) p.stock_restant = reel.stock[p.slug];
+      });
+      calculerExemple();
+      numeroExemple = 1001;
+      reel.ventes.forEach(venteExemple);
+      donnees.caisse = reel.caisse.map(function (m, i) { return Object.assign({ id: i + 1 }, m); });
+      if (reel.bandeau) $("[data-apercu]").lastElementChild.innerHTML = reel.bandeau;
+    }
+  }
+
+  function exemple(sansCommandes) {
+    // Coûts d'achat laissés vides : c'est toi qui les remplis (onglet Produits & stock)
+    const produits = [
+      ["pack-complet", "Pack Complet", 21900, 25800, 0, true], ["pack-essentiel", "Pack Essentiel", 16900, 20800, 0, true],
+      ["pack-duo-hydro-brosse", "Pack Duo Hydropulseur + Brosse", 15000, 15800, 0, true], ["pack-duo-hydro-gratte", "Pack Duo Hydropulseur + Gratte-langue", 15500, 16500, 0, true],
+      ["hydropulseur", "Hydropulseur dentaire", 11500, null, 38, false], ["brosse-electrique", "Brosse à dents électrique", 4300, null, 31, false],
+      ["gratte-langue", "Gratte-langue 3 en 1 inoxydable", 5000, null, 22, false], ["sterilisateur", "Stérilisateur de brosses à dents", 5000, null, 3, false],
+      ["masseur", "Masseur chauffant", 15000, null, 10, false, "commission"], ["lampe-led", "Lampe LED projecteur", 9900, null, 10, false, "commission"]
+    ].map(function (x, i) {
+      return { id: i + 1, slug: x[0], nom: x[1], prix: x[2], prix_barre: x[3], stock_restant: x[4], est_pack: x[5], actif: true,
+        type_vente: x[6] || "propre", commission_unitaire: x[6] ? COMMISSION_DEFAUT : null, cout_achat: null, cout_extra: null };
+    });
+    const gens = [["Exemple Awa D.", "+221771234567", "Rufisque", "Keury Souf"], ["Exemple Moussa N.", "+221781112233", "Dakar", "Plateau"], ["Exemple Fatou S.", "+221765554433", "Régions (Thiès, Mbour, …)", "Thiès Nord"],
+      ["Exemple Ibrahima F.", "+221709998877", "Dakar", "Parcelles Assainies"], ["Exemple Khady B.", "+221774445566", "Rufisque", "Cité Sotiba"], ["Exemple Cheikh T.", "+221763332211", "Dakar zones éloignées (Ngor, Ouakam…)", "Ouakam"]];
+    const paniers = [[2, 1], [1, 1], [3, 1], [5, 1], [4, 1], [6, 2], [9, 1], [2, 2], [10, 1], [7, 1], [10, 2]];
+    const commandes = [];
+    if (sansCommandes) return { commandes: commandes, produits: produits, caisse: [] };
+    let graine = 7;
+    const hasard = function (n) { graine = (graine * 9301 + 49297) % 233280; return Math.floor(graine / 233280 * n); };
+    const debutAnnee = Date.parse(aujourdhui().slice(0, 4) + "-04-16T10:00:00Z");   // ouverture de la boutique
+    for (let i = 0; i < 70; i++) {
+      const g = gens[hasard(gens.length)], pa = paniers[hasard(paniers.length)], p = produits[pa[0] - 1];
+      // 26 commandes récentes, puis des commandes plus anciennes dans l'année
+      const recul = i < 26 ? (i * 0.6 + hasard(10) / 10) * 864e5 : (16 + (i - 26) * 4.6 + hasard(30) / 10) * 864e5;
+      if (Date.now() - recul < debutAnnee) break;
+      const il = new Date(Date.now() - recul).toISOString();
+      const frais = /Régions/.test(g[2]) ? null : (g[2] === "Rufisque" ? 1000 : /éloignées/.test(g[2]) ? 3000 : 2500);
+      const st = p.prix * pa[1];
+      commandes.push({
+        id: "ex" + i, numero: "SM-" + (1080 - i), created_at: il, validee_le: i < 3 ? null : il,
+        statut: i < 3 ? "EN_ATTENTE" : (i % 9 === 4 ? "ANNULEE" : "VALIDEE"), nom_client: g[0], telephone: g[1],
+        adresse: g[3], zone: g[2], email: i % 4 === 0 ? g[0].split(" ")[1].toLowerCase() + "@exemple.sn" : null, accepte_marketing: i % 8 === 0,
+        mode_paiement: i % 3 === 0 ? "WAVE" : "LIVRAISON", user_id: i % 4 === 0 ? "u" : null,
+        note: i === 1 ? "Livrer après 18h" : null, sous_total: st, frais_livraison: frais, total: st + (frais || 0), reduction: i % 7 === 5 ? 500 : 0,
+        commande_lignes: [{ nom_produit: p.nom, quantite: pa[1], prix_unitaire: p.prix, produit_id: p.id, type_vente: p.type_vente,
+          commission_unitaire: p.commission_unitaire, cout_unitaire: null }]
+      });
+    }
+    const caisseEx = [
+      { id: 1, le: new Date(debutAnnee).toISOString(), type: "DEPART", montant: 150000, remarque: "Exemple : argent au départ" },
+      { id: 2, le: new Date(Date.now() - 20 * 864e5).toISOString(), type: "ACHAT", montant: 45000, remarque: "Exemple : 50 sachets + transport" },
+      { id: 3, le: new Date(Date.now() - 6 * 864e5).toISOString(), type: "DEPENSE", montant: 5000, remarque: "Exemple : pub Facebook" }
+    ];
+    return { commandes: commandes, produits: produits, caisse: caisseEx };
+  }
+
+  /* ---------- Démarrage ---------- */
+  if (apercu) {
+    $("[data-apercu]").hidden = false;
+    chargerExemple();
+    calculerExemple();
+    montrer("admin");
+    dessinerTout();
+    return;
+  }
+  let dejaEntre = false;
+  sb.auth.onAuthStateChange(function (evenement, session) {
+    setTimeout(function () {
+      if (session && dejaEntre) return;
+      dejaEntre = !!session;
+      entrer(session);
+    }, 0);
+  });
+})();
