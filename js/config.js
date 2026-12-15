@@ -13,5 +13,5 @@
    ⚠️ Ne mets JAMAIS ici la clé « service_role » : elle donne tous les droits.
    ===================================================================== */
 
-const SUPABASE_URL = "";        // ex. "https://abcdefghijk.supabase.co"
-const SUPABASE_CLE_ANON = "";   // ex. "eyJhbGciOiJIUzI1NiIsInR5cCI6..."
+const SUPABASE_URL = "https://zifpfyixgjpwseefmyto.supabase.co";        // ex. "https://abcdefghijk.supabase.co"
+const SUPABASE_CLE_ANON = "sb_publishable_e_Rbpdblu03FNaOh8IdWpg_KDoBLCd3";   // ex. "eyJhbGciOiJIUzI1NiIsInR5cCI6..."

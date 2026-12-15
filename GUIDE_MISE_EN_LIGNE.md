@@ -11,8 +11,6 @@ Tu as reçu **2 fichiers** :
 | `Soretoul_Site.zip` | Le site complet | Dézippe-le dans **Documents** |
 | `SORETOUL_PRIVE.zip` | Tes coûts d'achat, tes ventes, ta caisse | Dézippe-le **ailleurs** (ex. Bureau). **Jamais** dans le dossier du site, **jamais** sur GitHub |
 
----
-
 ## Étape 1 — Installer les outils (sur ton ordinateur)
 
 1. **VS Code** : https://code.visualstudio.com → Télécharger → installer.
