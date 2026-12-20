@@ -4,9 +4,10 @@
    - Le livreur se connecte avec son compte (créé sur « Mon compte »,
      puis nommé livreur par l'admin).
    - « Commandes disponibles » : toutes les commandes en attente pas encore
-     prises (prénom, quartier, articles, montant). « Je la prends » : elle
-     devient à lui et disparaît de la liste des autres livreurs.
-   - « Mes livraisons » : téléphone, localisation, « Je suis en route »
+     prises (prénom, quartier, articles, montant). « Je suis en route » : elle
+     devient à lui, disparaît de la liste des autres livreurs, et la cliente
+     voit « En cours de livraison » sur sa page de suivi.
+   - « Mes livraisons » : téléphone, localisation, « Prévenir la cliente »
      (WhatsApp déjà écrit), « Livrée » (deux touches : statut + stock,
      exactement comme le bouton de l'admin), « Je ne peux pas la livrer ».
    - Jamais les coûts d'achat, les bénéfices ni la caisse.
@@ -70,15 +71,15 @@
       : '<p class="livreur-montant livreur-montant-mobile"><span>Paiement prévu : ' + (PAIEMENTS[c.mode_paiement] || c.mode_paiement) + "</span><b>" + formaterPrix(montant) + transport + "</b></p>" +
         (amoi ? '<p class="admin-aide">Paiement par mobile : vérifie avec SORETOUL MARKET que c\'est bien payé avant de remettre le colis.</p>' : "");
     const etat = livree ? ["livree", "Livrée", "Livrée à " + heure(c.validee_le)]
-      : amoi ? ["attente", "À livrer", "Prise à " + heure(c.confiee_le || c.created_at)]
+      : amoi ? ["attente", "En route", "En route depuis " + heure(c.confiee_le || c.created_at)]
       : ["dispo", "Disponible", "Commandée à " + heure(c.created_at)];
     let actions = "";
     if (!livree && amoi) {
       actions = '<div class="commande-actions livreur-actions">' +
-        // La cliente voit déjà « En cours de livraison » depuis « Je la prends ».
+        // La cliente voit déjà « En cours de livraison » depuis « Je suis en route ».
         // Prévenir la cliente : au choix du livreur (message WhatsApp prêt, ou appel)
         '<p class="livreur-en-route">' + icone("livraison") + "<span>La cliente voit « En cours de livraison » sur le site</span></p>" +
-        (tel ? '<a class="btn btn-whatsapp" href="https://wa.me/' + tel + "?text=" + encodeURIComponent(messageClient(c)) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Je suis en route</a>" +
+        (tel ? '<a class="btn btn-whatsapp" href="https://wa.me/' + tel + "?text=" + encodeURIComponent(messageClient(c)) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Prévenir la cliente</a>" +
                '<a class="btn btn-contour" href="tel:+' + tel + '">' + icone("telephone") + "Appeler</a>" : "") +
         (carteUrl ? '<a class="btn btn-contour lien-carte-livreur" href="' + echapper(carteUrl).replace(/"/g, "&quot;") + '" target="_blank" rel="noopener noreferrer">' + icone("lieu") + (c.localisation ? "Voir sur la carte" : "Chercher l'adresse") + "</a>" : "") +
         '<button class="btn btn-principal btn-large" type="button" data-livrer="' + echapper(c.id) + '">' + icone("coche") + "Livrée</button>" +
@@ -86,7 +87,7 @@
       "</div>";
     } else if (!livree) {
       actions = '<div class="commande-actions livreur-actions">' +
-        '<button class="btn btn-principal btn-large" type="button" data-prendre="' + echapper(c.id) + '">' + icone("livraison") + "Je la prends</button>" +
+        '<button class="btn btn-principal btn-large" type="button" data-prendre="' + echapper(c.id) + '">' + icone("livraison") + "Je suis en route</button>" +
       "</div>";
     }
     return '<article class="commande commande-admin carte-livraison carte-' + etat[0] + '" data-id="' + echapper(c.id) + '">' +
@@ -128,7 +129,7 @@
     document.title = (miennes.length + dispo.length ? "(" + (miennes.length + dispo.length) + ") " : "") + "Livreur · SORETOUL MARKET";
   }
 
-  /* ---------- « Je la prends » / « Je ne peux pas la livrer » ---------- */
+  /* ---------- « Je suis en route » (prend la commande) / « Je ne peux pas la livrer » ---------- */
   async function prendre(id, relacher) {
     const c = donnees.commandes.find(function (x) { return x.id === id; });
     if (!c) return;
@@ -139,12 +140,12 @@
       if (!relacher) { c.nom_client = c.nom_complet || c.nom_client; c.telephone = c.tel_exemple || null; c.localisation = c.loc_exemple || null; }
       else { c.nom_complet = c.nom_client; c.tel_exemple = c.telephone; c.loc_exemple = c.localisation; c.nom_client = (c.nom_client || "").split(" ")[0]; c.telephone = null; c.localisation = null; }
       dessiner();
-      Panier.notifier(c.numero + (relacher ? " remise dans les commandes disponibles" : " est à toi ✓ La cliente voit « En cours de livraison »"));
+      Panier.notifier(c.numero + (relacher ? " remise dans les commandes disponibles" : " : c'est parti ✓ La cliente voit « En cours de livraison »"));
       return;
     }
     const r = await sb.rpc(relacher ? "relacher_commande" : "prendre_commande", { p_commande_id: id });
     if (r.error) { erreur(r.error); charger(); return; }
-    Panier.notifier(c.numero + (relacher ? " remise dans les commandes disponibles" : " est à toi ✓ La cliente voit « En cours de livraison »"));
+    Panier.notifier(c.numero + (relacher ? " remise dans les commandes disponibles" : " : c'est parti ✓ La cliente voit « En cours de livraison »"));
     await charger();
   }
 

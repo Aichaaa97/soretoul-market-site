@@ -26,13 +26,13 @@
 
   function dessiner(c, exemple) {
     const annulee = c.statut === "ANNULEE";
-    // Étape 2 « En cours de livraison » : dès qu'un livreur a la commande (« Je la prends »,
+    // Étape 2 « En cours de livraison » : dès qu'un livreur a la commande (« Je suis en route »,
     // ou confiée par l'Admin), ou quand l'Admin touche « En route / Colis envoyé »
     const enCours = c.en_route_le || c.confiee_le;
     const etape = c.statut === "VALIDEE" ? 3 : enCours ? 2 : 1;
     const etapes = [
       { titre: "Commande reçue", detail: quand(c.created_at) },
-      { titre: "En cours de livraison", detail: c.confiee_le ? "Prise par le livreur · " + quand(c.confiee_le)
+      { titre: "En cours de livraison", detail: c.confiee_le ? "Le livreur est en route · depuis " + quand(c.confiee_le)
           : c.en_route_le ? "En route depuis " + quand(c.en_route_le) : "" },
       { titre: "Livrée", detail: c.validee_le ? quand(c.validee_le) : "" }
     ];

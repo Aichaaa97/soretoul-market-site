@@ -1349,7 +1349,7 @@ grant  execute on function public.export_google_sheet(text) to anon, authenticat
 --  ESPACE LIVREUR (page livreur.html)
 --  - Toi (admin) : tu nommes un livreur avec l'e-mail de son compte.
 --  - Chaque livreur voit TOUTES les commandes en attente pas encore prises
---    (quartier, articles, montant) et touche « Je la prends » : elle
+--    (quartier, articles, montant) et touche « Je suis en route » : elle
 --    disparaît alors de la liste des autres livreurs. Le téléphone et la
 --    localisation de la cliente s'affichent seulement une fois prise.
 --  - Tu peux aussi donner une commande à un livreur depuis l'Admin.
@@ -1456,7 +1456,7 @@ begin
   );
 end $$;
 
--- LIVREUR : « Je la prends » (si aucun autre livreur ne l'a prise avant)
+-- LIVREUR : « Je suis en route » = il prend la commande (si aucun autre livreur ne l'a prise avant)
 create or replace function public.prendre_commande(p_commande_id uuid)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
@@ -1502,7 +1502,7 @@ begin
   end if;
   if not exists (select 1 from public.commandes
                   where id = p_commande_id and livreur_id = (select auth.uid())) then
-    raise exception 'Touche d''abord « Je la prends » : cette commande n''est pas encore à toi.';
+    raise exception 'Touche d''abord « Je suis en route » : cette commande n''est pas encore à toi.';
   end if;
   -- Même calcul que le bouton « Livrée » de l'admin ; la réduction déjà notée est gardée
   perform public.livrer_interne(p_commande_id, null);
@@ -1518,7 +1518,7 @@ begin
   select * into v_c from public.commandes where id = p_commande_id for update;
   if not found then raise exception 'Commande introuvable.'; end if;
   if not public.is_admin() and not (public.is_livreur() and coalesce(v_c.livreur_id = (select auth.uid()), false)) then
-    raise exception 'Touche d''abord « Je la prends » : cette commande n''est pas encore à toi.' using errcode = '42501';
+    raise exception 'Touche d''abord « Je suis en route » : cette commande n''est pas encore à toi.' using errcode = '42501';
   end if;
   if v_c.statut <> 'EN_ATTENTE' then
     raise exception 'Cette commande n''est plus en attente.';

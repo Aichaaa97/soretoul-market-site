@@ -577,7 +577,7 @@
 
   /* ---------- Livreurs ----------
      Chaque livreur voit toutes les commandes en attente pas encore prises
-     (livreur.html), touche « Je la prends » puis « Livrée ». Ici, tu peux
+     (livreur.html), touche « Je suis en route » puis « Livrée ». Ici, tu peux
      aussi donner toi-même une commande à un livreur, ou la remettre libre. */
   async function confier(id, livreurId) {
     const c = donnees.commandes.find(function (x) { return x.id === id; });
