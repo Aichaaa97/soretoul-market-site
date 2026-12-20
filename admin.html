@@ -16,9 +16,9 @@
 
 <header class="admin-entete">
   <div class="conteneur admin-entete-ligne">
-    <a class="marque" href="index.html"><img src="images/logo-icone.png" alt="" width="52" height="44"><span>SORETOUL<small>ADMIN</small></span></a>
+    <a class="marque" href="./"><img src="images/logo-icone.png" alt="" width="52" height="44"><span>SORETOUL<small>ADMIN</small></span></a>
     <div class="admin-entete-actions">
-      <a class="btn btn-contour" href="index.html" target="_blank" rel="noopener">Voir le site</a>
+      <a class="btn btn-contour" href="./" target="_blank" rel="noopener">Voir le site</a>
       <button class="btn btn-contour" type="button" data-deconnexion hidden>Se déconnecter</button>
     </div>
   </div>
@@ -218,6 +218,39 @@
     <details class="fenetre-export-texte"><summary>Voir le texte (pour copier à la main)</summary><textarea readonly data-export-texte rows="6"></textarea></details>
     <button class="btn btn-contour fenetre-export-fermer" type="button" data-export-fermer>Fermer</button>
   </div>
+</div>
+
+<!-- Modifier une commande (bouton « Modifier » d'une commande) -->
+<div class="fenetre-export fenetre-modif" data-fenetre-modif hidden>
+  <form class="fenetre-export-boite form-modif" data-form-modif role="dialog" aria-modal="true" aria-labelledby="titre-modif" novalidate>
+    <h2 id="titre-modif" data-modif-titre>Modifier la commande</h2>
+    <p class="admin-aide" data-modif-aide></p>
+    <h3 class="modif-sous-titre">Articles</h3>
+    <div class="vente-articles" data-modif-articles></div>
+    <button class="btn btn-contour btn-ajout-ligne" type="button" data-modif-ligne>+ Ajouter un article</button>
+    <h3 class="modif-sous-titre">Client et livraison</h3>
+    <div class="form-admin">
+      <label>Nom du client<input name="nom" maxlength="100" autocomplete="off" required></label>
+      <label>Téléphone<input name="telephone" type="tel" inputmode="tel" autocomplete="off" placeholder="ex : 77 123 45 67"></label>
+      <label class="form-admin-large">Adresse<input name="adresse" maxlength="300" autocomplete="off" placeholder="Quartier, rue, point de repère"></label>
+      <label>Zone de livraison<select name="zone"></select></label>
+      <label>Paiement
+        <select name="paiement">
+          <option value="LIVRAISON">À la livraison</option>
+          <option value="WAVE">Wave</option>
+          <option value="ORANGE_MONEY">Orange Money</option>
+          <option value="ESPECES">Espèces</option>
+        </select>
+      </label>
+      <label>Réduction (F)<input name="reduction" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+      <label>Note (facultatif)<input name="note" maxlength="500" autocomplete="off"></label>
+    </div>
+    <p class="vente-total" data-modif-total aria-live="polite"></p>
+    <div class="form-admin-actions">
+      <button class="btn btn-principal" type="submit">Enregistrer les changements</button>
+      <button class="btn btn-contour" type="button" data-fermer-modif>Fermer sans changer</button>
+    </div>
+  </form>
 </div>
 
 <script src="js/infos.js"></script>

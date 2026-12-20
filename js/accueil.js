@@ -6,6 +6,11 @@
   "use strict";
   const moinsDanimations = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  /* Bande des promesses : sur iPhone, la pause « doigt posé » (CSS :active)
+     ne marche que si la page écoute le toucher. L'animation reste en CSS. */
+  const bandePromesses = document.querySelector(".promesses");
+  if (bandePromesses) bandePromesses.addEventListener("touchstart", function () {}, { passive: true });
+
   /* ---------- Carrousel du haut : fondu enchaîné toutes les 3,5 s ---------- */
   const carrousel = document.querySelector("[data-carrousel]");
   if (carrousel) {
@@ -83,7 +88,7 @@
     tableau.innerHTML =
       "<thead><tr><th scope=\"col\"><span class=\"visuellement-cache\">Contenu</span></th>" +
         packs.map(function (p) {
-          return '<th scope="col" class="teinte-' + p.teinte + '"><a href="produit.html?p=' + p.slug + '">' + echapper(p.court) + "</a></th>";
+          return '<th scope="col" class="teinte-' + p.teinte + '"><a href="produit?p=' + p.slug + '">' + echapper(p.court) + "</a></th>";
         }).join("") + "</tr></thead><tbody>" +
       LIGNES.map(function (l) {
         return '<tr><th scope="row">' + l[1] + "</th>" + packs.map(function (p) {

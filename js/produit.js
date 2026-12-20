@@ -17,7 +17,7 @@
 
   /* Produit introuvable : message simple */
   if (!p) {
-    zoneFiche.innerHTML = '<div class="introuvable"><h1>Produit introuvable</h1><p>Ce produit n\'existe pas ou n\'est plus en vente.</p><a class="btn btn-principal" href="boutique.html">Voir nos produits</a></div>';
+    zoneFiche.innerHTML = '<div class="introuvable"><h1>Produit introuvable</h1><p>Ce produit n\'existe pas ou n\'est plus en vente.</p><a class="btn btn-principal" href="boutique">Voir nos produits</a></div>';
     return;
   }
 
@@ -34,10 +34,10 @@
   });
 
   /* Lien vers le guide d'utilisation : le 1er produit du pack, ou le produit lui-même */
-  const guide = "guides.html#" + (estPack ? p.pieces[0] : p.slug);
+  const guide = "guides#" + (estPack ? p.pieces[0] : p.slug);
 
-  fil.innerHTML = '<a href="index.html">Accueil</a><span aria-hidden="true">›</span>' +
-    '<a href="boutique.html' + (categorie ? "?cat=" + categorie.id : "") + '">' + echapper(categorie ? categorie.nom : "Boutique") + "</a>" +
+  fil.innerHTML = '<a href="./">Accueil</a><span aria-hidden="true">›</span>' +
+    '<a href="boutique' + (categorie ? "?cat=" + categorie.id : "") + '">' + echapper(categorie ? categorie.nom : "Boutique") + "</a>" +
     '<span aria-hidden="true">›</span><span aria-current="page">' + echapper(p.nom) + "</span>";
 
   zoneFiche.innerHTML =

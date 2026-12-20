@@ -12,6 +12,14 @@
    continue de marcher avec js/catalogue.js et WhatsApp.
    ===================================================================== */
 
+/* Adresse propre : un ancien lien « boutique.html » s'affiche « boutique »
+   (seulement sur le site en ligne, en https) */
+(function () {
+  if (location.protocol !== "https:" || !/\.html$/.test(location.pathname)) return;
+  const propre = location.pathname.replace(/index\.html$/, "").replace(/\.html$/, "");
+  history.replaceState(history.state, "", propre + location.search + location.hash);
+})();
+
 const Base = (function () {
   "use strict";
   const active = typeof SUPABASE_URL === "string" && /^https:\/\//.test(SUPABASE_URL) && !!SUPABASE_CLE_ANON;

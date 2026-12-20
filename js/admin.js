@@ -10,7 +10,8 @@
         - Commandes en attente
         - Bénéfice estimé (avec les coûts d'achat) et panier moyen
      2. Commandes : appeler ou écrire au client, « Livrée » (retire le
-        stock), « Annuler » (remet le stock si besoin), export Excel
+        stock), « Modifier » (articles, client, livraison, paiement…),
+        « Annuler » (remet le stock si besoin), export Excel
      3. Produits & stock : produits propres (prix, prix barré, coût
         d'achat, emballage & cadeaux, stock) et produits partenaires
         (prix, commission)
@@ -409,12 +410,13 @@
           (c.reduction ? '<li class="ligne-reduction"><span>Réduction accordée</span><span>− ' + formaterPrix(c.reduction) + "</span></li>" : "") +
           (manuel ? "" : "<li><span>Livraison</span><span>" + (c.frais_livraison === null ? "à confirmer" : formaterPrix(c.frais_livraison)) + "</span></li>") + "</ul>" +
         '<div class="commande-pied"><span>' + (b.reverser ? "Pour toi " + formaterPrix(b.soretoul) + " · à reverser " + formaterPrix(b.reverser) : "") + "</span><b>" + (c.reduction ? "Encaissé " + formaterPrix(c.total - c.reduction) : "Total " + formaterPrix(c.total)) + "</b></div>" +
-        (c.statut === "EN_ATTENTE" ? '<label class="champ-reduction">Réduction accordée (F)<input type="number" min="0" max="' + c.sous_total + '" step="100" inputmode="numeric" placeholder="0" data-reduction="' + c.id + '"></label>' : "") +
+        (c.statut === "EN_ATTENTE" ? '<label class="champ-reduction">Réduction accordée (F)<input type="number" min="0" max="' + c.sous_total + '" step="100" inputmode="numeric" placeholder="0"' + (c.reduction ? ' value="' + Number(c.reduction) + '"' : "") + ' data-reduction="' + c.id + '"></label>' : "") +
         '<div class="commande-actions">' +
           (telWa(c.telephone) ? '<a class="btn btn-whatsapp" href="https://wa.me/' + telWa(c.telephone) + "?text=" + encodeURIComponent(messageClient(c)) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Écrire</a>" +
             '<a class="btn btn-contour" href="tel:+' + telWa(c.telephone) + '">' + icone("telephone") + "Appeler</a>" : "") +
           (c.statut === "EN_ATTENTE" ? '<button class="btn btn-principal" type="button" data-livrer="' + c.id + '">' + icone("coche") + "Livrée</button>" : "") +
-          (c.statut !== "ANNULEE" ? '<button class="btn btn-annuler" type="button" data-annuler="' + c.id + '">Annuler</button>' : "") +
+          (c.statut !== "ANNULEE" ? '<button class="btn btn-contour" type="button" data-modifier="' + c.id + '">Modifier</button>' +
+            '<button class="btn btn-annuler" type="button" data-annuler="' + c.id + '">Annuler</button>' : "") +
         "</div>" +
       "</article>";
     }).join("") : '<p class="admin-vide">Aucune commande ici.</p>';
@@ -450,6 +452,186 @@
     Panier.notifier(c.numero + (action === "livrer" ? " : livrée, stock mis à jour" : " : annulée"));
     charger();
   }
+
+  /* ---------- Modifier une commande (articles, client, livraison, paiement…) ----------
+     La base (modifier_commande) refait tous les calculs et gère le stock :
+     ce qui est calculé ici sert seulement à afficher le total pendant qu'on tape. */
+  let modifEnCours = null;
+  const fenModif = $("[data-fenetre-modif]");
+  const formModif = $("[data-form-modif]");
+
+  function ligneModif(slug, quantite) {
+    const c = modifEnCours;
+    const options = donnees.produits.filter(function (p) { return p.actif || c.anciens[p.id]; })
+      .sort(function (a, b) { return (a.ordre || 0) - (b.ordre || 0) || a.id - b.id; })
+      .map(function (p) {
+        const ancien = c.anciens[p.id];
+        const stock = p.stock_disponible === undefined ? p.stock_restant : p.stock_disponible;
+        const epuise = !ancien && stock <= 0;
+        return '<option value="' + echapper(p.slug) + '"' + (p.slug === slug ? " selected" : "") + (epuise ? " disabled" : "") + ">" +
+          echapper(p.nom) + " — " + formaterPrix(ancien ? ancien.prix_unitaire : p.prix) +
+          (!p.actif ? " (plus en vente)" : epuise ? " (épuisé)" : "") + "</option>";
+      }).join("");
+    $("[data-modif-articles]").insertAdjacentHTML("beforeend",
+      '<div class="vente-ligne"><label>Article<select name="slug" required><option value="">Choisis…</option>' + options + "</select></label>" +
+      '<label>Qté<input name="quantite" type="number" min="1" max="50" step="1" value="' + (quantite || 1) + '" inputmode="numeric" required></label>' +
+      '<button class="btn-enlever" type="button" data-modif-enlever aria-label="Retirer cet article">×</button></div>');
+  }
+
+  function ouvrirModif(id) {
+    const c = donnees.commandes.find(function (x) { return x.id === id; });
+    if (!c || c.statut === "ANNULEE") return;
+    const manuel = c.canal === "MANUEL";
+    // Prix de chaque article déjà commandé (il garde ce prix)
+    const anciens = {};
+    const perdus = [];
+    (c.commande_lignes || []).forEach(function (l) {
+      if (l.produit_id !== null && produitParId(l.produit_id)) anciens[l.produit_id] = l;
+      else perdus.push(l.nom_produit);
+    });
+    modifEnCours = { c: c, anciens: anciens, manuel: manuel };
+
+    formModif.reset();
+    $("[data-modif-titre]").textContent = "Modifier la commande " + c.numero;
+    $("[data-modif-aide]").textContent = (c.statut === "VALIDEE"
+      ? "Commande déjà livrée : le stock sera corrigé tout seul (anciens articles remis, nouveaux retirés)."
+      : "Commande en attente : le stock sera retiré seulement quand tu toucheras « Livrée ».") +
+      " Un article déjà commandé garde son prix." +
+      (perdus.length ? " Article supprimé de la boutique, qui sera retiré : " + perdus.join(", ") + "." : "");
+    $("[data-modif-articles]").innerHTML = "";
+    const lignes = (c.commande_lignes || []).filter(function (l) { return anciens[l.produit_id]; });
+    if (lignes.length) lignes.forEach(function (l) { ligneModif(produitParId(l.produit_id).slug, l.quantite); });
+    else ligneModif("", 1);
+
+    // Zones : celle de la commande est choisie (elle est enregistrée par son nom)
+    const zoneActuelle = ZONES_LIVRAISON.find(function (z) { return z.nom === c.zone; });
+    formModif.zone.innerHTML = '<option value="">' + (manuel ? "Pas de livraison" : "Choisis…") + "</option>" +
+      ZONES_LIVRAISON.map(function (z) {
+        return '<option value="' + echapper(z.id) + '"' + (zoneActuelle && zoneActuelle.id === z.id ? " selected" : "") + ">" + echapper(z.nom) + "</option>";
+      }).join("");
+    formModif.nom.value = c.nom_client || "";
+    formModif.telephone.value = c.telephone || "";
+    formModif.adresse.value = c.adresse || "";
+    formModif.paiement.value = PAIEMENTS[c.mode_paiement] ? c.mode_paiement : "LIVRAISON";
+    formModif.reduction.value = c.reduction ? c.reduction : "";
+    formModif.note.value = c.note || "";
+    // Commande du site : téléphone, adresse et zone obligatoires. Vente ajoutée : facultatifs.
+    [formModif.telephone, formModif.adresse, formModif.zone].forEach(function (el) { el.required = !manuel; });
+
+    majTotalModif();
+    fenModif.hidden = false;
+    formModif.querySelector("select").focus();
+  }
+  function fermerModif() { fenModif.hidden = true; modifEnCours = null; }
+
+  function lireModif() {
+    const f = formModif;
+    const articles = [];
+    let st = 0;
+    f.querySelectorAll(".vente-ligne").forEach(function (l) {
+      const slug = l.querySelector("select").value, q = parseInt(l.querySelector("input").value, 10);
+      if (!slug || !(q > 0)) return;
+      articles.push({ slug: slug, quantite: q });
+      const p = donnees.produits.find(function (x) { return x.slug === slug; });
+      const ancien = p && modifEnCours.anciens[p.id];
+      if (p) st += (ancien ? ancien.prix_unitaire : p.prix) * q;
+    });
+    const zone = ZONES_LIVRAISON.find(function (z) { return z.id === f.zone.value; });
+    const frais = zone ? zone.frais : (modifEnCours.manuel ? 0 : null);
+    const reduction = f.reduction.value === "" ? 0 : parseInt(f.reduction.value, 10);
+    return { articles: articles, sousTotal: st, zone: zone, frais: frais, reduction: reduction };
+  }
+  function majTotalModif() {
+    if (!modifEnCours) return;
+    const v = lireModif();
+    const total = v.sousTotal + (v.frais || 0);
+    $("[data-modif-total]").innerHTML = v.articles.length
+      ? "Total : <b>" + formaterPrix(total) + "</b>" +
+        "<small>Articles " + formaterPrix(v.sousTotal) + " · Livraison " + (v.zone && v.frais === null ? "à confirmer" : formaterPrix(v.frais || 0)) +
+        (v.reduction > 0 ? " · Réduction − " + formaterPrix(v.reduction) + " (encaissé " + formaterPrix(total - v.reduction) + ")" : "") + "</small>"
+      : "Choisis au moins un article.";
+  }
+
+  // Aperçu seulement : même travail que modifier_commande dans la base
+  function modifierExemple(c, v) {
+    const anciens = modifEnCours.anciens;
+    const qte = {};
+    v.articles.forEach(function (a) { qte[a.slug] = (qte[a.slug] || 0) + a.quantite; });
+    const lignes = Object.keys(qte).map(function (slug) {
+      const p = donnees.produits.find(function (x) { return x.slug === slug; });
+      const a = anciens[p.id];
+      return { nom_produit: p.nom, quantite: qte[slug], prix_unitaire: a ? a.prix_unitaire : p.prix, produit_id: p.id,
+        type_vente: a ? a.type_vente : p.type_vente, commission_unitaire: a ? a.commission_unitaire : (estPartenaire(p) ? p.commission_unitaire : null),
+        cout_unitaire: a ? a.cout_unitaire : (estPartenaire(p) ? null : p.cout_revient) };
+    });
+    if (c.statut === "VALIDEE") {
+      const besoins = function (ls) {
+        const b = {};
+        ls.forEach(function (l) { (COMPOSITION_EXEMPLE[l.produit_id] || [l.produit_id]).forEach(function (id) { b[id] = (b[id] || 0) + l.quantite; }); });
+        return b;
+      };
+      const avant = besoins(c.commande_lignes || []), apres = besoins(lignes);
+      Object.keys(apres).forEach(function (id) {
+        const p = produitParId(Number(id)), dispo = p.stock_restant + (avant[id] || 0);
+        if (dispo < apres[id]) throw new Error("Stock insuffisant pour « " + p.nom + " » : il en reste " + dispo + ", il en faut " + apres[id] + ". Rien n'a été changé.");
+      });
+      Object.keys(avant).forEach(function (id) { produitParId(Number(id)).stock_restant += avant[id]; });
+      Object.keys(apres).forEach(function (id) { produitParId(Number(id)).stock_restant -= apres[id]; });
+    }
+    const st = somme(lignes, function (l) { return l.prix_unitaire * l.quantite; });
+    Object.assign(c, { commande_lignes: lignes, nom_client: v.nom, telephone: v.telephone || null, adresse: v.adresse || null,
+      zone: v.zone ? v.zone.nom : null, mode_paiement: v.paiement, note: v.note || null, reduction: v.reduction,
+      sous_total: st, frais_livraison: v.frais, total: st + (v.frais || 0) });
+  }
+
+  formModif.addEventListener("input", majTotalModif);
+  formModif.addEventListener("change", majTotalModif);
+  formModif.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    if (!modifEnCours) return;
+    const c = modifEnCours.c;
+    if (!formModif.reportValidity()) return;
+    const v = lireModif();
+    v.nom = formModif.nom.value.trim();
+    v.telephone = formModif.telephone.value.trim();
+    v.adresse = formModif.adresse.value.trim();
+    v.paiement = formModif.paiement.value;
+    v.note = formModif.note.value.trim();
+    if (!v.articles.length) { Panier.notifier("Choisis au moins un article."); return; }
+    if (v.nom.length < 2) { Panier.notifier("Écris le nom du client (2 lettres minimum)."); return; }
+    if (isNaN(v.reduction) || v.reduction < 0 || v.reduction > v.sousTotal) { Panier.notifier("La réduction doit être entre 0 et " + formaterPrix(v.sousTotal) + "."); return; }
+    const bouton = formModif.querySelector('[type="submit"]');
+    if (apercu) {
+      try { modifierExemple(c, v); } catch (err) { Panier.notifier(err.message); return; }
+      calculerExemple();
+      fermerModif();
+      dessinerTout();
+      Panier.notifier(c.numero + " : modifiée");
+      return;
+    }
+    bouton.disabled = true;
+    const r = await sb.rpc("modifier_commande", {
+      p_commande_id: c.id, p_articles: v.articles, p_nom: v.nom, p_telephone: v.telephone || null,
+      p_adresse: v.adresse || null, p_zone: v.zone ? v.zone.id : null, p_mode_paiement: v.paiement,
+      p_reduction: v.reduction, p_note: v.note || null
+    });
+    bouton.disabled = false;
+    if (r.error) { erreur(r.error); return; }   // la fenêtre reste ouverte : rien n'est perdu
+    fermerModif();
+    Panier.notifier(c.numero + " : modifiée" + (c.statut === "VALIDEE" ? ", stock mis à jour" : ""));
+    charger();   // recharge la liste des commandes et les chiffres
+  });
+  fenModif.addEventListener("click", function (e) {
+    if (e.target.closest("[data-fermer-modif]")) fermerModif();
+    if (e.target.closest("[data-modif-ligne]")) { ligneModif("", 1); majTotalModif(); }
+    const enl = e.target.closest("[data-modif-enlever]");
+    if (enl) {
+      if (formModif.querySelectorAll(".vente-ligne").length > 1) enl.closest(".vente-ligne").remove();
+      else Panier.notifier("Une commande garde au moins un article. Pour tout enlever, utilise « Annuler ».");
+      majTotalModif();
+    }
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && modifEnCours) fermerModif(); });
 
   /* ---------- 3. Produits & stock ---------- */
   function champ(libelle, nom, valeur, options) {
@@ -704,6 +886,8 @@
     if (st) { filtreStatut = st.dataset.statut; dessinerCommandes(); }
     const liv = e.target.closest("[data-livrer]");
     if (liv) changerStatut(liv.dataset.livrer, "livrer");
+    const mo = e.target.closest("[data-modifier]");
+    if (mo) ouvrirModif(mo.dataset.modifier);
     const an = e.target.closest("[data-annuler]");
     if (an) {
       // Deux touches pour annuler (pas de fenêtre de confirmation : elle est bloquée dans certaines applis)
@@ -749,7 +933,7 @@
     if (e.target.closest("[data-vente-ligne]")) { ajouterLigneVente(); majTotalVente(); }
     const enl = e.target.closest("[data-enlever-ligne]");
     if (enl) {
-      if (document.querySelectorAll(".vente-ligne").length > 1) enl.closest(".vente-ligne").remove();
+      if (document.querySelectorAll("[data-vente-articles] .vente-ligne").length > 1) enl.closest(".vente-ligne").remove();
       majTotalVente();
     }
   });

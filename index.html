@@ -30,7 +30,7 @@
         <p class="hero-sous entree">Hydropulseur, brosse électrique, masseur, lampe LED… des produits utiles, livrés partout au Sénégal.</p>
         <div class="hero-boutons entree">
           <a class="btn btn-blanc" href="#packs">Découvrir nos produits <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg></a>
-          <a class="btn btn-contour-blanc" href="guides.html">Guide d'utilisation <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg></a>
+          <a class="btn btn-contour-blanc" href="guides">Guide d'utilisation <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg></a>
         </div>
       </div>
 
@@ -41,13 +41,13 @@
         <div class="diapos">
           <img class="diapo active" src="images/hero/slide-pack.webp" width="1000" height="1000"
                alt="Pack Complet : stérilisateur, hydropulseur, brosse électrique, gratte-langue et sticks"
-               data-haut="+100 clients livrés" data-bas="3 sticks bain de bouche offerts">
+               data-haut="+200 clients livrés" data-bas="3 sticks bain de bouche offerts">
           <img class="diapo" src="images/hero/slide-bien-etre.webp" width="1000" height="1000" loading="lazy"
                alt="Masseur chauffant et lampe LED projecteur"
                data-haut="Bien-être à la maison" data-icone-haut="coeur" data-bas="Livraison rapide à Dakar" data-icone-bas="livraison">
           <img class="diapo" src="images/hero/slide-duo.webp" width="1000" height="1000" loading="lazy"
                alt="Hydropulseur et brosse à dents électrique"
-               data-haut="+100 clients livrés" data-bas="Pack Duo dès 15 000 F" data-icone-bas="panier">
+               data-haut="+200 clients livrés" data-bas="Pack Duo dès 15 000 F" data-icone-bas="panier">
         </div>
         <p class="verre verre-haut" aria-live="polite"></p>
         <p class="verre verre-bas" aria-live="polite"></p>
@@ -59,12 +59,23 @@
       </div>
     </div>
 
-    <!-- ============ 2. TROIS PROMESSES (bande en bas de la bannière) ============ -->
-    <div class="promesses" aria-label="Nos engagements">
-      <div class="conteneur">
-        <p data-icone="livraison">Livraison partout au Sénégal</p>
-        <p data-icone="paiement">Paiement à la livraison</p>
-        <p data-icone="bouclier">Garantie 7 jours</p>
+    <!-- ============ 2. NOS PROMESSES (bande qui défile en bas de la bannière) ============
+         Les messages sont écrits 2 fois : la 2e copie (aria-hidden) sert seulement
+         à faire une boucle sans trou. Pour changer un message, change-le dans les DEUX. -->
+    <div class="promesses" role="region" aria-label="Nos engagements">
+      <div class="promesses-piste">
+        <div class="promesses-groupe">
+          <p data-icone="livraison">Livraison partout au Sénégal</p>
+          <p data-icone="paiement">Paiement à la livraison</p>
+          <p data-icone="bouclier">Garantie 7 jours</p>
+          <p data-icone="compte">+200 clients livrés</p>
+        </div>
+        <div class="promesses-groupe" aria-hidden="true">
+          <p data-icone="livraison">Livraison partout au Sénégal</p>
+          <p data-icone="paiement">Paiement à la livraison</p>
+          <p data-icone="bouclier">Garantie 7 jours</p>
+          <p data-icone="compte">+200 clients livrés</p>
+        </div>
       </div>
     </div>
   </section>
@@ -73,7 +84,7 @@
   <section class="conteneur section" id="packs" aria-labelledby="titre-packs">
     <div class="section-tete">
       <h2 id="titre-packs">Nos <em>packs</em></h2>
-      <a href="boutique.html?cat=packs">Tout voir</a>
+      <a href="boutique?cat=packs">Tout voir</a>
     </div>
     <div class="defile" data-liste="packs"></div>
   </section>
@@ -91,7 +102,7 @@
   <section class="conteneur section" id="produits" aria-labelledby="titre-produits">
     <div class="section-tete">
       <h2 id="titre-produits">Nos <em>produits</em></h2>
-      <a href="boutique.html">Tout voir</a>
+      <a href="boutique">Tout voir</a>
     </div>
     <div class="grille" data-liste="produits"></div>
   </section>
@@ -106,7 +117,7 @@
     <div class="section-tete">
       <h2 id="titre-avis">Ils nous font <em>confiance</em></h2>
     </div>
-    <p class="avis-resume"><b>+100 clients</b> livrés à Rufisque, Dakar et dans les régions. Voici leurs vrais messages :</p>
+    <p class="avis-resume"><b>+200 clients</b> livrés à Rufisque, Dakar et dans les régions. Voici leurs vrais messages :</p>
     <div class="defile avis-liste">
       <figure class="avis">
         <a class="avis-capture" href="images/avis/avis-brosse-pratique.jpg" target="_blank" rel="noopener" aria-label="Voir la capture du message en grand">
@@ -143,7 +154,7 @@
       <div>
         <h2>Tu as reçu ton produit ?<br><em>On te montre comment l'utiliser.</em></h2>
         <p>Une courte vidéo et des étapes simples pour chaque produit.</p>
-        <a class="btn btn-blanc" href="guides.html">Voir le guide d'utilisation</a>
+        <a class="btn btn-blanc" href="guides">Voir le guide d'utilisation</a>
       </div>
     </div>
   </section>

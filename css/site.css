@@ -149,11 +149,28 @@ p { margin: 0 0 1em; }
 .points button::before { content: ""; display: block; margin: -10px; width: 29px; height: 29px; } /* zone de clic plus grande */
 .points button[aria-selected="true"] { width: 26px; background: var(--cyan); }
 
-/* ---------- 2. Trois promesses (bande translucide en bas de la bannière) ---------- */
-.promesses { position: relative; background: rgba(255, 255, 255, .08); border-top: 1px solid rgba(255, 255, 255, .12); }
-.promesses .conteneur { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; padding-top: 14px; padding-bottom: 14px; }
-.promesses p { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .8rem; font-weight: 500; color: #DDE5FA; }
-.promesses .icone { color: var(--blanc); width: 19px; height: 19px; }
+/* ---------- 2. Nos promesses (bande translucide qui défile en bas de la bannière) ----------
+   La piste contient 2 groupes identiques : elle glisse de la moitié de sa
+   largeur (= 1 groupe) puis recommence, donc la boucle n'a jamais de trou.
+   Chaque groupe fait au moins la largeur de l'écran (pas de vide sur ordinateur). */
+.promesses { position: relative; overflow: hidden; background: rgba(255, 255, 255, .08); border-top: 1px solid rgba(255, 255, 255, .12); }
+.promesses-piste { display: flex; width: max-content; animation: promesses-defile 32s linear infinite; }
+.promesses-groupe { display: flex; flex: none; align-items: center; justify-content: space-around; min-width: 100vw; padding: 14px 0; }
+.promesses p { display: flex; flex: none; align-items: center; gap: 8px; margin: 0; padding: 0 22px; white-space: nowrap; font-size: .8rem; font-weight: 500; color: #DDE5FA; }
+.promesses .icone { flex: none; color: var(--blanc); width: 19px; height: 19px; }
+/* Pause quand on pose le doigt ou la souris dessus */
+.promesses:hover .promesses-piste, .promesses:active .promesses-piste { animation-play-state: paused; }
+@keyframes promesses-defile { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+/* Moins d'animations demandé : bande fixe, les 4 messages visibles (2 par ligne sur téléphone) */
+@media (prefers-reduced-motion: reduce) {
+  .promesses-piste { width: auto; animation: none; transform: none; }
+  .promesses-groupe { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, max-content)); justify-content: center; gap: 10px 18px; min-width: 0; padding: 14px 16px; }
+  .promesses-groupe[aria-hidden="true"] { display: none; }
+  .promesses .promesses-groupe p { padding: 0; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) and (min-width: 760px) {
+  .promesses-groupe { grid-template-columns: repeat(4, max-content); gap: 10px 48px; }
+}
 
 /* ---------- Recherche (sous l'en-tête) ---------- */
 .barre-recherche { border-top: 1px solid var(--gris-bordure); background: var(--blanc); padding: 12px 0; animation: fadeInUp .25s ease; }
@@ -481,8 +498,9 @@ p { margin: 0 0 1em; }
   .verre-bas { right: -6%; bottom: -1%; }
   .points { bottom: -40px; }
   .pied { padding-bottom: 18px; }
-  .promesses .conteneur { gap: 56px; padding-top: 18px; padding-bottom: 18px; }
-  .promesses p { font-size: .95rem; }
+  .promesses-piste { animation-duration: 45s; }
+  .promesses-groupe { padding-top: 18px; padding-bottom: 18px; }
+  .promesses p { font-size: .95rem; padding: 0 40px; }
 
   .section { padding-top: 80px; }
   .section-tete { margin-bottom: 28px; }
@@ -575,6 +593,9 @@ p { margin: 0 0 1em; }
 .boutique-barre label { display: flex; align-items: center; gap: 8px; }
 .boutique-barre select { height: 38px; padding: 0 10px; border: 1.5px solid var(--gris-bordure); border-radius: 10px; background: var(--blanc); font: inherit; font-size: .85rem; color: var(--texte); }
 .grille-boutique .carte-pack { grid-column: span 2; }   /* les packs prennent toute la largeur */
+/* Recherche : « Aussi dans nos packs » au-dessus des packs qui contiennent le produit */
+.boutique-intertitre { grid-column: 1 / -1; margin: 10px 0 -6px; padding-top: 16px; border-top: 1px solid var(--gris-bordure); font-size: 1rem; font-weight: 700; color: var(--bleu); }
+.boutique-intertitre:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .note-vide { color: var(--gris-texte); font-weight: 400 !important; max-width: 26em; margin: 0 auto 18px; }
 
 /* ---------- À propos ---------- */
@@ -588,6 +609,17 @@ p { margin: 0 0 1em; }
 .chiffres li { padding: 20px 12px; border-radius: var(--rayon); background: var(--bleu-pack); text-align: center; }
 .chiffres b { display: block; font-size: 1.6rem; font-weight: 800; color: var(--bleu); line-height: 1.2; }
 .chiffres span { font-size: .82rem; color: var(--gris-texte); }
+/* Notre équipe : en colonne sur téléphone, côte à côte sur ordinateur */
+.equipe { display: grid; gap: 14px; }
+.membre { padding: 24px 20px; border-radius: var(--rayon); border: 1px solid var(--gris-bordure); background: var(--gris-clair); text-align: center; }
+/* Rond bleu avec les initiales ; la photo se pose par-dessus si le fichier existe */
+.membre-photo { position: relative; display: grid; place-items: center; width: 120px; height: 120px; margin: 0 auto 14px; border-radius: 50%; overflow: hidden; background: var(--bleu); box-shadow: var(--ombre); }
+.membre-photo::before { content: attr(data-initiales); color: var(--blanc); font-size: 2.2rem; font-weight: 700; letter-spacing: .04em; }
+.membre-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.membre h3 { margin: 0 0 2px; font-size: 1.08rem; color: var(--texte); }
+.membre-titre { margin: 0 0 8px; font-size: .84rem; font-weight: 600; color: var(--bleu); }
+.membre p:last-child { margin: 0; font-size: .9rem; color: var(--gris-texte); }
+@media (min-width: 760px) { .equipe { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; } }
 .engagements { display: grid; gap: 14px; }
 .engagements article { padding: 22px 20px; border-radius: var(--rayon); border: 1px solid var(--gris-bordure); background: var(--gris-clair); }
 .engagements article > span .icone { width: 44px; height: 44px; padding: 10px; border-radius: 50%; background: var(--bleu); color: var(--blanc); }
@@ -862,6 +894,12 @@ p { margin: 0 0 1em; }
 .fenetre-export-texte textarea { width: 100%; margin-top: 8px; padding: 8px; border: 1.5px solid var(--gris-bordure); border-radius: 10px; font: 13px/1.4 ui-monospace, monospace; white-space: pre; resize: vertical; }
 .fenetre-export-fermer { width: 100%; }
 @media (min-width: 640px) { .fenetre-export { align-items: center; } }
+/* Fenêtre « Modifier la commande » (même cadre que l'export, un peu plus large) */
+.fenetre-modif .fenetre-export-boite { max-width: 640px; padding-bottom: 0; }
+.modif-sous-titre { margin: 16px 0 8px; font-size: .9rem; color: var(--bleu); }
+.form-modif .form-admin { margin-top: 0; }
+.form-modif .form-admin-actions { position: sticky; bottom: 0; z-index: 1; margin: 8px -20px 0; padding: 12px 20px 16px; background: var(--blanc); border-top: 1px solid var(--gris-bordure); }
+.form-modif .form-admin-actions .btn { flex: 1 1 200px; min-height: 46px; }
 
 /* Ma caisse */
 .carte-caisse { margin-top: 12px; }

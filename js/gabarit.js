@@ -8,11 +8,11 @@
    ===================================================================== */
 
 const PAGES_MENU = [
-  { id: "accueil", nom: "Accueil", lien: "index.html" },
-  { id: "boutique", nom: "Boutique", lien: "boutique.html" },
-  { id: "guides", nom: "Utilisation", lien: "guides.html" },
-  { id: "a-propos", nom: "À propos", lien: "a-propos.html" },
-  { id: "contact", nom: "Contact", lien: "contact.html" }
+  { id: "accueil", nom: "Accueil", lien: "./" },
+  { id: "boutique", nom: "Boutique", lien: "boutique" },
+  { id: "guides", nom: "Utilisation", lien: "guides" },
+  { id: "a-propos", nom: "À propos", lien: "a-propos" },
+  { id: "contact", nom: "Contact", lien: "contact" }
 ];
 
 (function () {
@@ -26,16 +26,16 @@ const PAGES_MENU = [
   const entete = `
   <header class="entete">
     <div class="conteneur entete-ligne">
-      <a class="marque" href="index.html" aria-label="SORETOUL MARKET, accueil">
+      <a class="marque" href="./" aria-label="SORETOUL MARKET, accueil">
         <img src="images/logo-icone.png" alt="" width="52" height="44">
         <span>SORETOUL<small>MARKET</small></span>
       </a>
       <nav class="menu-principal" aria-label="Menu principal">${liens}</nav>
       <div class="actions-entete">
         <button class="action bouton-recherche" type="button" aria-label="Rechercher un produit" aria-expanded="false" aria-controls="barre-recherche">${icone("recherche")}</button>
-        <a class="action action-favoris" href="favoris.html" aria-label="Mes favoris">${icone("coeur")}<b class="pastille" data-compteur-favoris hidden>0</b></a>
-        <a class="action" href="compte.html" aria-label="Mon compte">${icone("compte")}</a>
-        <a class="action bouton-panier" href="panier.html" data-ouvrir-panier aria-label="Voir mon panier">
+        <a class="action action-favoris" href="favoris" aria-label="Mes favoris">${icone("coeur")}<b class="pastille" data-compteur-favoris hidden>0</b></a>
+        <a class="action" href="compte" aria-label="Mon compte">${icone("compte")}</a>
+        <a class="action bouton-panier" href="panier" data-ouvrir-panier aria-label="Voir mon panier">
           ${icone("panier")}<b class="pastille" data-compteur-panier hidden>0</b>
         </a>
         <button class="action bouton-menu" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="menu-mobile">${icone("menu")}</button>
@@ -43,7 +43,7 @@ const PAGES_MENU = [
     </div>
     <!-- Barre de recherche : s'ouvre sous l'en-tête quand on touche la loupe -->
     <div class="barre-recherche" id="barre-recherche" hidden>
-      <form class="conteneur recherche" action="boutique.html" role="search">
+      <form class="conteneur recherche" action="boutique" role="search">
         ${icone("recherche")}
         <input type="search" name="q" placeholder="Rechercher un produit (hydropulseur, masseur…)" aria-label="Rechercher un produit" autocomplete="off">
         <button class="btn btn-principal" type="submit">Rechercher</button>
@@ -54,7 +54,7 @@ const PAGES_MENU = [
 
   <!-- Menu mobile plein écran -->
   <div class="menu-mobile" id="menu-mobile" aria-hidden="true">
-    <nav aria-label="Menu mobile">${liens}<a href="favoris.html">Mes favoris <b class="compte-favoris" data-compteur-favoris hidden>0</b></a><a href="compte.html">Mon compte</a></nav>
+    <nav aria-label="Menu mobile">${liens}<a href="favoris">Mes favoris <b class="compte-favoris" data-compteur-favoris hidden>0</b></a><a href="compte">Mon compte</a></nav>
     <a class="menu-mobile-appel" data-lien="telephone">${icone("telephone")}<span data-texte="telephone"></span></a>
   </div>
   <div class="voile" data-fermer-panier></div>`;
@@ -73,7 +73,7 @@ const PAGES_MENU = [
           <p>${icone("coche")}<span><b>Ta commande a été préparée dans WhatsApp.</b> Tu ne l'as pas encore envoyée&nbsp;? Tu peux remettre ton panier.</span></p>
           <button class="btn btn-contour" type="button" data-remettre-panier>Remettre mon panier</button>
         </div>
-        <a class="btn btn-principal" href="boutique.html">Voir les produits</a>
+        <a class="btn btn-principal" href="boutique">Voir les produits</a>
       </div>
       <ul id="panier-liste" class="panier-liste"></ul>
       <form id="form-commande" class="form-commande" novalidate>
@@ -114,7 +114,7 @@ const PAGES_MENU = [
   <footer class="pied">
     <div class="conteneur pied-grille">
       <div>
-        <a class="marque marque-blanche" href="index.html"><img src="images/logo-icone-blanc.png" alt="" width="52" height="44"><span>SORETOUL<small>MARKET</small></span></a>
+        <a class="marque marque-blanche" href="./"><img src="images/logo-icone-blanc.png" alt="" width="52" height="44"><span>SORETOUL<small>MARKET</small></span></a>
         <p class="pied-texte">L'hygiène dentaire moderne, livrée chez toi partout au Sénégal.</p>
         <div class="reseaux">
           <a data-lien="tiktok" target="_blank" rel="noopener" aria-label="TikTok">${icone("tiktok")}</a>
@@ -155,7 +155,7 @@ const PAGES_MENU = [
     if (q.length < 2 || typeof CATALOGUE === "undefined") { listeSugg.innerHTML = ""; return; }
     const trouves = CATALOGUE.filter(function (p) { return simplifier(p.nom + " " + (p.resume || "")).includes(q); }).slice(0, 5);
     listeSugg.innerHTML = trouves.length ? trouves.map(function (p) {
-      return '<li><a href="produit.html?p=' + encodeURIComponent(p.slug) + '"><img src="' + echapper(p.image) + '" alt="" width="44" height="44"><span>' + echapper(p.nom) + "</span><b>" + formaterPrix(p.prix) + "</b></a></li>";
+      return '<li><a href="produit?p=' + encodeURIComponent(p.slug) + '"><img src="' + echapper(p.image) + '" alt="" width="44" height="44"><span>' + echapper(p.nom) + "</span><b>" + formaterPrix(p.prix) + "</b></a></li>";
     }).join("") : '<li class="aucun">Aucun produit trouvé.</li>';
   });
 

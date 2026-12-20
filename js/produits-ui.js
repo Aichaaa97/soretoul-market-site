@@ -29,7 +29,7 @@ function boutonsAchat(p, rupture) {
 function carteProduit(p, options) {
   options = options || {};
   const rupture = p.stock !== null && p.stock <= 0;   // null = stock non renseigné
-  const lien = "produit.html?p=" + encodeURIComponent(p.slug);
+  const lien = "produit?p=" + encodeURIComponent(p.slug);
   const pack = options.pack && p.contenu;
   return '<article class="carte' + (pack ? " carte-pack teinte-" + p.teinte : "") + (rupture ? " en-rupture" : "") + '" data-slug="' + echapper(p.slug) + '">' +
     '<div class="carte-image">' +

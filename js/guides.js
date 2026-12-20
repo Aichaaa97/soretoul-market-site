@@ -39,8 +39,8 @@
         (g.astuce ? '<p class="encadre encadre-astuce">' + icone("eclat") + "<span><b>Astuce :</b> " + echapper(g.astuce) + "</span></p>" : "") +
         (g.attention ? '<p class="encadre encadre-attention">' + icone("info") + "<span><b>Attention :</b> " + echapper(g.attention) + "</span></p>" : "") +
         (achetable
-          ? '<a class="lien-guide" href="produit.html?p=' + encodeURIComponent(g.slug) + '">Voir le produit · ' + formaterPrix(p.prix) + icone("fleche") + "</a>"
-          : '<a class="lien-guide" href="index.html#packs">Offerts dans tous nos packs' + icone("fleche") + "</a>") +
+          ? '<a class="lien-guide" href="produit?p=' + encodeURIComponent(g.slug) + '">Voir le produit · ' + formaterPrix(p.prix) + icone("fleche") + "</a>"
+          : '<a class="lien-guide" href="./#packs">Offerts dans tous nos packs' + icone("fleche") + "</a>") +
       "</div>" +
     "</article>";
   }).join("");

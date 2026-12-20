@@ -169,7 +169,7 @@
   function dessinerCommandes(commandes) {
     const zone = $("[data-commandes]");
     if (!commandes.length) {
-      zone.innerHTML = '<div class="compte-vide"><p>Tu n\'as pas encore de commande avec ce compte.</p><a class="btn btn-principal" href="boutique.html">Voir nos produits</a></div>';
+      zone.innerHTML = '<div class="compte-vide"><p>Tu n\'as pas encore de commande avec ce compte.</p><a class="btn btn-principal" href="boutique">Voir nos produits</a></div>';
       return;
     }
     zone.innerHTML = commandes.map(function (c) {

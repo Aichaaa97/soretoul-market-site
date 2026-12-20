@@ -775,6 +775,7 @@ grant execute on function public.is_admin()                to anon, authenticate
 grant execute on function public.valider_commande(uuid, integer) to authenticated;
 revoke execute on function public.valider_commande(uuid, integer) from public, anon;
 grant execute on function public.annuler_commande(uuid)    to authenticated;
+revoke execute on function public.annuler_commande(uuid) from public, anon;
 grant execute on function public.stats_admin(text)         to authenticated;
 grant execute on function public.produits_admin()          to authenticated;
 grant execute on function public.commandes_admin(integer)  to authenticated;
@@ -1012,3 +1013,166 @@ on conflict (id) do nothing;
 --  3. Ensuite, si tu les as (fichiers privés, jamais sur GitHub) :
 --     prive/02_couts_prives.sql  puis  prive/03_ventes_reelles.sql
 --     (tes coûts de revient, puis tes ventes et ta caisse du Google Sheet)
+
+
+-- =====================================================================
+--  ADMIN : MODIFIER UNE COMMANDE (bouton « Modifier » de l'onglet Commandes)
+--  Change les articles et les quantités, le client, le téléphone, l'adresse,
+--  la zone de livraison, le mode de paiement, la réduction et la note.
+--    EN_ATTENTE : le stock n'a pas encore été retiré → on remplace les lignes.
+--    VALIDEE    : le stock a déjà été retiré → on remet l'ancien stock, on
+--                 remplace les lignes, puis on retire le nouveau stock.
+--                 S'il manque du stock, RIEN n'est changé (message clair).
+--    ANNULEE    : refusé.
+--  Un article déjà dans la commande garde son ancien prix (le prix commandé).
+--  p_articles : [{"slug": "hydropulseur", "quantite": 1}, ...]
+--  p_zone     : identifiant de la zone (ex. 'rufisque') ; vide possible
+--               seulement pour une vente ajoutée à la main (pas de livraison)
+-- =====================================================================
+create or replace function public.modifier_commande(
+  p_commande_id   uuid,
+  p_articles      jsonb,
+  p_nom           text,
+  p_telephone     text,
+  p_adresse       text,
+  p_zone          text,
+  p_mode_paiement text,
+  p_reduction     integer default 0,
+  p_note          text    default null
+)
+returns json language plpgsql security definer set search_path = '' as $$
+declare
+  v_cmd     public.commandes;
+  v_nom     text := trim(coalesce(p_nom, ''));
+  v_tel     text := nullif(regexp_replace(coalesce(p_telephone, ''), '[^0-9+]', '', 'g'), '');
+  v_adresse text := nullif(trim(coalesce(p_adresse, '')), '');
+  v_zone    public.zones_livraison;
+  v_frais   integer;
+  v_anciens jsonb;
+  v_st      integer;
+  v_red     integer := coalesce(p_reduction, 0);
+  r         record;
+  v_nom_p   text;
+  v_reste   integer;
+begin
+  if not public.is_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+
+  -- « for update » : la commande est bloquée pendant la modification
+  -- (deux clics rapides ne retirent pas le stock deux fois)
+  select * into v_cmd from public.commandes where id = p_commande_id for update;
+  if not found then raise exception 'Commande introuvable.'; end if;
+  if v_cmd.statut = 'ANNULEE' then
+    raise exception 'Cette commande est annulée : elle ne peut plus être modifiée.';
+  end if;
+
+  -- Vérifications
+  if p_articles is null or jsonb_typeof(p_articles) <> 'array' or jsonb_array_length(p_articles) = 0 then
+    raise exception 'La commande doit contenir au moins un article.';
+  end if;
+  if char_length(v_nom) < 2 or char_length(v_nom) > 100 then
+    raise exception 'Le nom du client doit faire entre 2 et 100 lettres.';
+  end if;
+  -- Numéro sénégalais à 9 chiffres saisi sans indicatif : on ajoute +221
+  if v_tel ~ '^[0-9]{9}$' then v_tel := '+221' || v_tel; end if;
+  if v_tel is not null and v_tel !~ '^\+?[0-9]{8,15}$' then
+    raise exception 'Vérifie le numéro de téléphone du client.';
+  end if;
+  if v_tel is null and v_cmd.canal = 'SITE' then
+    raise exception 'Indique le numéro de téléphone du client.';
+  end if;
+  if v_adresse is not null and char_length(v_adresse) not between 3 and 300 then
+    raise exception 'L''adresse doit faire entre 3 et 300 caractères.';
+  end if;
+  if v_adresse is null and v_cmd.canal = 'SITE' then
+    raise exception 'Indique l''adresse de livraison.';
+  end if;
+  if coalesce(p_mode_paiement, '') not in ('LIVRAISON', 'WAVE', 'ORANGE_MONEY', 'ESPECES') then
+    raise exception 'Mode de paiement inconnu.';
+  end if;
+  if nullif(trim(coalesce(p_zone, '')), '') is not null then
+    select * into v_zone from public.zones_livraison where id = trim(p_zone);
+    if not found then raise exception 'Zone de livraison inconnue.'; end if;
+    v_frais := v_zone.frais;          -- vide = à confirmer (régions), comme creer_commande
+  elsif v_cmd.canal = 'SITE' then
+    raise exception 'Choisis la zone de livraison.';
+  else
+    v_frais := 0;                     -- vente ajoutée à la main, sans livraison
+  end if;
+
+  -- On garde les anciens prix de chaque produit (pour les remettre plus bas)
+  select coalesce(jsonb_object_agg(l.produit_id::text, jsonb_build_object(
+           'prix', l.prix_unitaire, 'type', l.type_vente,
+           'commission', l.commission_unitaire, 'cout', l.cout_unitaire)), '{}'::jsonb)
+    into v_anciens
+    from (select distinct on (produit_id) produit_id, prix_unitaire, type_vente, commission_unitaire, cout_unitaire
+            from public.commande_lignes
+           where commande_id = p_commande_id and produit_id is not null
+           order by produit_id, id) l;
+
+  -- Commande déjà livrée : on remet d'abord en stock ce qu'elle avait retiré
+  if v_cmd.statut = 'VALIDEE' then
+    for r in select * from public.besoins_stock(p_commande_id) loop
+      update public.produits set stock_restant = stock_restant + r.qte where id = r.produit_id;
+    end loop;
+  end if;
+
+  -- Nouvelles lignes à la place des anciennes (prix relus, stock vérifié)
+  delete from public.commande_lignes where commande_id = p_commande_id;
+  perform public.ajouter_lignes(p_commande_id, p_articles);
+
+  -- Un article qui était déjà dans la commande garde son ancien prix
+  update public.commande_lignes l
+     set prix_unitaire       = (o.a ->> 'prix')::integer,
+         type_vente          = coalesce(o.a ->> 'type', l.type_vente),
+         commission_unitaire = (o.a ->> 'commission')::integer,
+         cout_unitaire       = coalesce((o.a ->> 'cout')::integer, l.cout_unitaire)
+    from (select e.key::bigint as produit_id, e.value as a from jsonb_each(v_anciens) e) o
+   where l.commande_id = p_commande_id and l.produit_id = o.produit_id;
+
+  select coalesce(sum(sous_total), 0)::integer into v_st
+    from public.commande_lignes where commande_id = p_commande_id;
+  if v_red < 0 or v_red > v_st then
+    raise exception 'La réduction doit être entre 0 et % F.', v_st;
+  end if;
+
+  -- Commande déjà livrée : on retire le stock des nouveaux articles
+  if v_cmd.statut = 'VALIDEE' then
+    for r in select * from public.besoins_stock(p_commande_id) loop
+      update public.produits
+         set stock_restant = stock_restant - r.qte
+       where id = r.produit_id and stock_restant >= r.qte;
+      if not found then
+        select nom, stock_restant into v_nom_p, v_reste from public.produits where id = r.produit_id;
+        raise exception 'Stock insuffisant pour « % » : il en reste %, il en faut %. Rien n''a été changé.', v_nom_p, v_reste, r.qte;
+      end if;
+    end loop;
+    -- Coût de revient des nouveaux articles (comme au moment de « Livrée »)
+    update public.commande_lignes l
+       set cout_unitaire = public.cout_revient(l.produit_id)
+     where l.commande_id = p_commande_id and l.cout_unitaire is null
+       and coalesce(l.type_vente, 'propre') = 'propre' and l.produit_id is not null;
+  end if;
+
+  update public.commandes
+     set nom_client      = v_nom,
+         telephone       = v_tel,
+         adresse         = v_adresse,
+         zone            = v_zone.nom,
+         mode_paiement   = p_mode_paiement,
+         note            = nullif(left(trim(coalesce(p_note, '')), 500), ''),
+         reduction       = v_red,
+         sous_total      = v_st,
+         frais_livraison = v_frais,
+         total           = v_st + coalesce(v_frais, 0)
+   where id = p_commande_id;
+
+  return json_build_object(
+    'id', v_cmd.id, 'numero', v_cmd.numero, 'statut', v_cmd.statut,
+    'sous_total', v_st, 'frais_livraison', v_frais, 'reduction', v_red,
+    'total', v_st + coalesce(v_frais, 0));
+end $$;
+
+revoke execute on function public.modifier_commande(uuid, jsonb, text, text, text, text, text, integer, text) from public, anon;
+grant  execute on function public.modifier_commande(uuid, jsonb, text, text, text, text, text, integer, text) to authenticated;
