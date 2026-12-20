@@ -1253,3 +1253,14 @@ p { margin: 0 0 1em; }
 /* Espace livreur : « En route depuis… » (la cliente le voit sur sa page de suivi) */
 .livreur-en-route { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 12px 14px; border-radius: 12px; background: #E6F6FD; color: #00618A; font-size: .88rem; font-weight: 600; }
 .livreur-en-route .icone { flex: none; width: 22px; height: 22px; }
+
+/* Notifications « Nouvelle commande » (Admin et livreur) */
+.carte-notifs { margin: 0 0 14px; padding: 14px; border: 1px solid var(--gris-bordure); border-radius: 16px; background: var(--blanc); }
+.carte-notifs-actif { background: var(--bleu-voile); border-color: transparent; }
+.notifs-titre { display: flex; align-items: flex-start; gap: 10px; margin: 0; font-size: .9rem; line-height: 1.45; }
+.notifs-titre > .icone { flex: none; width: 22px; height: 22px; margin-top: 1px; color: var(--bleu); }
+.notifs-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.notifs-actions .btn { flex: 1 1 auto; min-height: 44px; }
+.notifs-etapes { margin: 10px 0 0; padding-left: 22px; font-size: .86rem; color: var(--gris-texte); }
+.notifs-etapes li + li { margin-top: 4px; }
+.notifs-detail { margin: 10px 0 0; font-size: .84rem; color: var(--bleu); font-weight: 600; }

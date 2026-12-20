@@ -61,6 +61,8 @@
 
     <!-- 1. Tableau de bord -->
     <div class="admin-panneau" data-panneau="bord">
+      <!-- Notifications « Nouvelle commande » sur ce téléphone (js/notifications.js) -->
+      <article class="carte-notifs" data-notifs hidden></article>
       <div class="admin-periode">
         <label for="periode">Période</label>
         <select id="periode" data-periode>
@@ -341,6 +343,7 @@
 <script src="js/produits-ui.js"></script>
 <script src="js/panier.js"></script>
 <script src="js/vendeur/supabase.js"></script>
+<script src="js/notifications.js"></script>
 <script src="js/admin.js"></script>
 </body>
 </html>

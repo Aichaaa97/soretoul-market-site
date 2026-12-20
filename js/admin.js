@@ -1453,6 +1453,7 @@
     const admin = await sb.rpc("is_admin");
     if (admin.data !== true) { montrer("refuse"); return; }
     montrer("admin");
+    Notifications.installer({ sb: sb, page: "admin", zone: $("[data-notifs]") });
     await charger();
     ecouter();
   }
@@ -1600,6 +1601,7 @@
     chargerExemple();
     calculerExemple();
     montrer("admin");
+    Notifications.installer({ sb: null, page: "admin", zone: $("[data-notifs]"), apercu: true });
     dessinerTout();
     chargerVisites();
     return;

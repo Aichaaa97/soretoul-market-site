@@ -238,6 +238,7 @@
     const ok = await sb.rpc("is_livreur");
     if (ok.data !== true) { montrer("refuse"); return; }
     montrer("livreur");
+    Notifications.installer({ sb: sb, page: "livreur", zone: $("[data-notifs]"), recharger: charger });
     await charger();
     // Nouvelles commandes confiées : la liste se met à jour toute seule chaque minute
     minuteur = setInterval(function () { if (!document.hidden) charger(); }, 60000);
@@ -274,6 +275,7 @@
       ]
     };
     montrer("livreur");
+    Notifications.installer({ sb: null, page: "livreur", zone: $("[data-notifs]"), apercu: true });
     dessiner();
     return;
   }

@@ -1861,3 +1861,215 @@ revoke execute on function public.suivre_commande(text, text), public.avis_comma
   public.laisser_avis(uuid, integer, text, text), public.avis_publies(text) from public;
 grant execute on function public.suivre_commande(text, text), public.avis_commande(uuid),
   public.laisser_avis(uuid, integer, text, text), public.avis_publies(text) to anon, authenticated;
+
+
+-- =====================================================================
+--  NOTIFICATIONS « NOUVELLE COMMANDE » (iPhone et Android)
+--  ---------------------------------------------------------------------
+--  L'admin et les livreurs touchent « Recevoir les notifications » sur
+--  leur téléphone. À chaque nouvelle commande, la base réveille la
+--  fonction Supabase « notifier-commande », qui envoie la notification.
+--  - push_config      : les clés des notifications (créées par la page
+--                       Admin la première fois) + un jeton secret. Personne
+--                       ne peut lire cette table (seulement la fonction, avec le jeton).
+--  - push_abonnements : les téléphones abonnés (admin et livreurs seulement).
+--  - push_file        : les messages en attente d'envoi.
+-- =====================================================================
+do $$ begin
+  create extension if not exists pg_net;
+exception when others then
+  raise notice 'pg_net indisponible ici : les notifications ne partiront pas';
+end $$;
+
+create table if not exists public.push_config (
+  id           integer primary key default 1 check (id = 1),
+  cle_publique text not null,
+  cle_privee   jsonb not null,
+  url_fonction text not null,
+  jeton        uuid not null default gen_random_uuid(),
+  created_at   timestamptz not null default now()
+);
+alter table public.push_config enable row level security;
+revoke all on public.push_config from anon, authenticated;
+
+create table if not exists public.push_abonnements (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null references public.profiles (id) on delete cascade,
+  page       text not null default 'admin' check (page in ('admin', 'livreur')),
+  endpoint   text not null unique check (endpoint like 'https://%' and char_length(endpoint) <= 1000),
+  p256dh     text not null check (char_length(p256dh) <= 200),
+  auth       text not null check (char_length(auth) <= 100),
+  created_at timestamptz not null default now()
+);
+create index if not exists push_abonnements_user_idx on public.push_abonnements (user_id);
+alter table public.push_abonnements enable row level security;
+revoke all on public.push_abonnements from anon, authenticated;
+
+create table if not exists public.push_file (
+  id         bigint generated always as identity primary key,
+  titre      text not null,
+  texte      text,              -- vide = « Nouvelle commande … » écrit au moment de l'envoi
+  commande_id uuid references public.commandes (id) on delete cascade,
+  tag        text,
+  pour       uuid,              -- vide = tout le monde ; sinon seulement cette personne (essai)
+  envoye_le  timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table public.push_file add column if not exists commande_id uuid references public.commandes (id) on delete cascade;
+alter table public.push_file alter column texte drop not null;
+alter table public.push_file enable row level security;
+revoke all on public.push_file from anon, authenticated;
+
+-- Réveiller la fonction d'envoi (sans rien bloquer si ça échoue)
+create or replace function public.push_reveiller()
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_cfg public.push_config;
+begin
+  select * into v_cfg from public.push_config where id = 1;
+  if not found or to_regproc('net.http_post') is null then
+    return;
+  end if;
+  execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := 20000)'
+    using v_cfg.url_fonction, jsonb_build_object('jeton', v_cfg.jeton), '{"Content-Type": "application/json"}'::jsonb;
+exception when others then
+  raise warning 'Notification non envoyée : %', sqlerrm;
+end $$;
+revoke execute on function public.push_reveiller() from public, anon, authenticated;
+
+-- Chaque nouvelle commande -> un message « Nouvelle commande » pour tout le monde
+create or replace function public.push_nouvelle_commande()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  begin
+    -- Le texte est écrit au moment de l'envoi (le total est calculé juste après)
+    insert into public.push_file (titre, commande_id, tag)
+    values ('SORETOUL MARKET', new.id, new.numero);
+    perform public.push_reveiller();
+  exception when others then
+    raise warning 'Notification non préparée : %', sqlerrm;  -- la commande passe quand même
+  end;
+  return new;
+end $$;
+revoke execute on function public.push_nouvelle_commande() from public, anon, authenticated;
+drop trigger if exists commandes_push on public.commandes;
+create trigger commandes_push after insert on public.commandes
+  for each row execute function public.push_nouvelle_commande();
+
+-- ADMIN / LIVREUR : la clé publique (pour abonner le téléphone)
+create or replace function public.push_cle()
+returns text language sql stable security definer set search_path = '' as $$
+  select cle_publique from public.push_config
+   where id = 1 and (public.is_admin() or public.is_livreur());
+$$;
+
+-- ADMIN : créer les clés la première fois (faites par la page Admin)
+create or replace function public.push_creer_cles(p_cle_publique text, p_cle_privee jsonb, p_url_fonction text)
+returns text language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  if p_url_fonction !~ '^https://[a-z0-9.-]+/functions/v1/notifier-commande$' then
+    raise exception 'Adresse de la fonction incorrecte.';
+  end if;
+  insert into public.push_config (cle_publique, cle_privee, url_fonction)
+  values (p_cle_publique, p_cle_privee, p_url_fonction)
+  on conflict (id) do nothing;
+  return (select cle_publique from public.push_config where id = 1);
+end $$;
+
+-- ADMIN / LIVREUR : abonner ce téléphone (ou le désabonner)
+create or replace function public.push_abonner(p_endpoint text, p_p256dh text, p_auth text, p_page text)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not (public.is_admin() or public.is_livreur()) then
+    raise exception 'Réservé à l''admin et aux livreurs.' using errcode = '42501';
+  end if;
+  insert into public.push_abonnements (user_id, page, endpoint, p256dh, auth)
+  values (auth.uid(), case when p_page = 'livreur' then 'livreur' else 'admin' end, p_endpoint, p_p256dh, p_auth)
+  on conflict (endpoint) do update
+    set user_id = excluded.user_id, page = excluded.page, p256dh = excluded.p256dh, auth = excluded.auth;
+end $$;
+
+create or replace function public.push_desabonner(p_endpoint text)
+returns void language sql security definer set search_path = '' as $$
+  delete from public.push_abonnements where endpoint = p_endpoint and user_id = auth.uid();
+$$;
+
+-- ADMIN / LIVREUR : savoir si ce téléphone est abonné
+create or replace function public.push_suis_abonne(p_endpoint text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.push_abonnements where endpoint = p_endpoint and user_id = auth.uid());
+$$;
+
+-- ADMIN / LIVREUR : s'envoyer une notification d'essai
+create or replace function public.push_essai()
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not (public.is_admin() or public.is_livreur()) then
+    raise exception 'Réservé à l''admin et aux livreurs.' using errcode = '42501';
+  end if;
+  if (select count(*) from public.push_file where pour = auth.uid() and created_at > now() - interval '1 minute') >= 3 then
+    raise exception 'Attends une minute avant un nouvel essai.';
+  end if;
+  insert into public.push_file (titre, texte, tag, pour)
+  values ('SORETOUL MARKET', 'Essai réussi ✓ Les nouvelles commandes arriveront comme ça.', 'essai', auth.uid());
+  perform public.push_reveiller();
+end $$;
+
+-- FONCTION D'ENVOI (avec le jeton) : messages à envoyer + téléphones + clés
+create or replace function public.push_a_envoyer(p_jeton uuid)
+returns json language plpgsql security definer set search_path = '' as $$
+declare
+  v_cfg public.push_config;
+  v_messages json;
+begin
+  select * into v_cfg from public.push_config where id = 1;
+  if not found or v_cfg.jeton is distinct from p_jeton then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  delete from public.push_file where created_at < now() - interval '7 days';
+  -- On prend les messages récents pas encore envoyés (et on les marque : jamais deux fois)
+  with pris as (
+    update public.push_file set envoye_le = now()
+     where envoye_le is null and created_at > now() - interval '1 hour'
+    returning id, titre, texte, commande_id, tag, pour
+  )
+  select coalesce(json_agg(json_build_object('titre', f.titre, 'tag', f.tag, 'pour', f.pour,
+           'texte', coalesce(f.texte, 'Nouvelle commande ' || c.numero
+                     || coalesce(' · ' || nullif(c.zone, ''), '')
+                     || ' · ' || replace(to_char(c.total, 'FM999G999G999'), ',', ' ') || ' F'))
+           order by f.id), '[]'::json)
+    into v_messages
+    from pris f left join public.commandes c on c.id = f.commande_id
+   where f.texte is not null or c.id is not null;
+  return json_build_object(
+    'cle_publique', v_cfg.cle_publique,
+    'cle_privee', v_cfg.cle_privee,
+    'messages', v_messages,
+    'abonnements', (select coalesce(json_agg(json_build_object('id', a.id, 'user_id', a.user_id, 'page', a.page,
+                       'endpoint', a.endpoint, 'p256dh', a.p256dh, 'auth', a.auth)), '[]'::json)
+                      from public.push_abonnements a
+                      join public.profiles p on p.id = a.user_id
+                     where p.role in ('admin', 'livreur')));
+end $$;
+
+-- FONCTION D'ENVOI : retirer les téléphones désabonnés
+create or replace function public.push_retirer(p_jeton uuid, p_ids bigint[])
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.push_config where id = 1 and jeton = p_jeton) then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  delete from public.push_abonnements where id = any (p_ids);
+end $$;
+
+revoke execute on function public.push_cle(), public.push_creer_cles(text, jsonb, text),
+  public.push_abonner(text, text, text, text), public.push_desabonner(text), public.push_suis_abonne(text),
+  public.push_essai(), public.push_a_envoyer(uuid), public.push_retirer(uuid, bigint[]) from public, anon;
+grant execute on function public.push_cle(), public.push_creer_cles(text, jsonb, text),
+  public.push_abonner(text, text, text, text), public.push_desabonner(text), public.push_suis_abonne(text),
+  public.push_essai() to authenticated;
+-- La fonction d'envoi appelle avec la clé publishable : protégée par le jeton secret
+grant execute on function public.push_a_envoyer(uuid), public.push_retirer(uuid, bigint[]) to anon;

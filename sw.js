@@ -40,3 +40,39 @@ self.addEventListener("fetch", function (e) {
     return new Response(PAGE_HORS_LIGNE, { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }));
 });
+
+/* ---------- Notifications « Nouvelle commande » (admin et livreurs) ----------
+   La fonction Supabase « notifier-commande » envoie le message ; ici on
+   l'affiche avec le logo, et on ouvre la bonne page quand on la touche. */
+self.addEventListener("push", function (e) {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch (err) { m = { texte: e.data ? e.data.text() : "" }; }
+  const titre = m.titre || "SORETOUL MARKET";
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(titre, {
+      body: m.texte || "Nouvelle commande",
+      icon: "images/icone-192.png",
+      badge: "images/logo-icone-blanc.png",
+      tag: m.tag || "soretoul",
+      renotify: true,
+      vibrate: [200, 100, 200],
+      data: { url: m.url || "admin" }
+    }),
+    // Si la page est déjà ouverte : elle se met à jour toute seule
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (fenetres) {
+      fenetres.forEach(function (f) { f.postMessage({ type: "nouvelle-commande" }); });
+    })
+  ]));
+});
+
+self.addEventListener("notificationclick", function (e) {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || "admin", self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (fenetres) {
+    const page = url.split("?")[0].replace(/\.html$/, "");
+    for (const f of fenetres) {
+      if (f.url.split("?")[0].replace(/\.html$/, "") === page && "focus" in f) return f.focus();
+    }
+    return self.clients.openWindow(url);
+  }));
+});
