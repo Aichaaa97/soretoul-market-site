@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Votre avis · SORETOUL MARKET</title>
+  <meta name="description" content="Donnez votre avis sur votre commande SORETOUL MARKET.">
+  <!-- Aperçu quand on partage le lien (WhatsApp, Facebook…) : l'image doit avoir une adresse complète -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SORETOUL MARKET">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:title" content="Votre avis · SORETOUL MARKET">
+  <meta property="og:description" content="Donnez votre avis sur votre commande SORETOUL MARKET.">
+  <meta property="og:url" content="https://aichaaa97.github.io/soretoul-market-site/avis">
+  <meta property="og:image" content="https://aichaaa97.github.io/soretoul-market-site/images/produits/pack-complet.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="Pack Complet SORETOUL MARKET : hydropulseur, brosse électrique, gratte-langue et stérilisateur">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#0D2B8B">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="images/logo-icone.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="images/icone-180.png">
+  <meta name="apple-mobile-web-app-title" content="Soretoul">
+  <link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="avis">
+<!-- En-tête, menu, panier et pied de page : ajoutés par js/gabarit.js -->
+
+<main class="conteneur section page-simple">
+  <div class="section-tete">
+    <h1>Votre <em>avis</em> compte</h1>
+  </div>
+  <p class="page-simple-aide" data-avis-intro>Merci d'avoir commandé chez SORETOUL MARKET&nbsp;!</p>
+
+  <form class="form-contact carte-simple" data-form-avis novalidate hidden>
+    <fieldset class="etoiles-choix">
+      <legend>Votre note<span class="obligatoire" aria-hidden="true">*</span></legend>
+      <div class="etoiles-boutons" data-etoiles>
+        <label><input type="radio" name="note" value="1" required><span class="visuellement-cache">1 étoile sur 5</span></label>
+        <label><input type="radio" name="note" value="2"><span class="visuellement-cache">2 étoiles sur 5</span></label>
+        <label><input type="radio" name="note" value="3"><span class="visuellement-cache">3 étoiles sur 5</span></label>
+        <label><input type="radio" name="note" value="4"><span class="visuellement-cache">4 étoiles sur 5</span></label>
+        <label><input type="radio" name="note" value="5"><span class="visuellement-cache">5 étoiles sur 5</span></label>
+      </div>
+      <p class="etoiles-texte" data-etoiles-texte>Touchez les étoiles</p>
+    </fieldset>
+    <label>Votre avis (facultatif)<textarea name="texte" rows="4" maxlength="600" placeholder="Qu'avez-vous pensé du produit et de la livraison ?"></textarea></label>
+    <label>Votre prénom<input name="prenom" maxlength="40" autocomplete="given-name"></label>
+    <p class="aide-commande">Seul votre prénom sera affiché sur le site, jamais votre numéro.</p>
+    <p class="erreur-form" data-erreur aria-live="polite" hidden></p>
+    <button class="btn btn-principal btn-large" type="submit">Envoyer mon avis</button>
+  </form>
+
+  <!-- Message (merci, déjà donné, lien invalide…) : rempli par js/avis.js -->
+  <div class="carte-simple avis-message" data-avis-message hidden></div>
+</main>
+
+<script src="js/infos.js"></script>
+<script src="js/catalogue.js"></script>
+<script src="js/config.js"></script>
+<script src="js/base-donnees.js"></script>
+<script src="js/gabarit.js"></script>
+<script src="js/produits-ui.js"></script>
+<script src="js/panier.js"></script>
+<script src="js/avis.js"></script>
+</body>
+</html>

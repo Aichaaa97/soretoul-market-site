@@ -107,7 +107,74 @@ const Panier = (function () {
         '<button type="button" class="ligne-supprimer" data-retirer="' + p.slug + '" aria-label="Supprimer">' + icone("supprimer") + "</button>" +
       "</li>";
     }).join("");
+    dessinerSuggestion(articles);
     majTotaux();
+  }
+
+  /* ---------- Suggestion de pack ----------
+     Les produits de chaque pack sont dans js/catalogue.js (pieces) ; les
+     sticks offerts ne comptent pas. Deux cas :
+     1. Tous les produits d'un pack sont dans le panier
+        → « Remplacez par le pack : X F au lieu de Y F »
+     2. Il ne manque qu'un produit pour avoir un pack
+        → « Ajoutez … et prenez le pack : X F au lieu de Y F »
+     Rien n'est proposé si le panier contient déjà un pack. */
+  function suggestionPack(articles) {
+    const dans = {};
+    articles.forEach(function (a) { dans[a.slug] = a.quantite; });
+    if (articles.some(function (a) { const p = produit(a.slug); return p && p.pieces; })) return null;
+    let choix = null;
+    CATALOGUE.forEach(function (pack) {
+      if (!pack.pieces || !pack.prix || (typeof pack.stock === "number" && pack.stock <= 0)) return;
+      const vrais = pack.pieces.map(produit).filter(function (p) { return p && p.prix && !p.pieces; });
+      if (vrais.length < 2) return;
+      const presents = vrais.filter(function (p) { return dans[p.slug]; });
+      const manquants = vrais.filter(function (p) { return !dans[p.slug]; });
+      if (!presents.length || manquants.length > 1) return;
+      const separe = vrais.reduce(function (t, p) { return t + p.prix; }, 0);
+      if (separe <= pack.prix) return;   // pas d'économie : on ne propose rien
+      const s = { pack: pack, presents: presents, manquants: manquants, separe: separe,
+        // Pack complet dans le panier d'abord, puis le plus de produits déjà choisis, puis la plus grosse économie
+        score: (manquants.length ? 0 : 100000) + presents.length * 10000 + (separe - pack.prix) };
+      if (!choix || s.score > choix.score) choix = s;
+    });
+    return choix;
+  }
+
+  function dessinerSuggestion(articles) {
+    const zone = document.getElementById("panier-suggestion");
+    if (!zone) return;
+    const s = articles.length ? suggestionPack(articles) : null;
+    zone.hidden = !s;
+    if (!s) { zone.innerHTML = ""; return; }
+    const sticks = s.pack.pieces.indexOf("sticks") >= 0 ? " + 3 sticks offerts" : "";
+    const prix = "<b>" + formaterPrix(s.pack.prix) + "</b> au lieu de <s>" + formaterPrix(s.separe) + "</s>" + sticks;
+    const texte = s.manquants.length
+      ? "Ajoutez <b>" + echapper(s.manquants[0].nom) + "</b> et prenez le <b>" + echapper(s.pack.nom) + "</b> : " + prix + "."
+      : "Vous avez tout le <b>" + echapper(s.pack.nom) + "</b> ! Remplacez par le pack : " + prix + ".";
+    zone.innerHTML = '<span class="panier-suggestion-icone">' + icone("cadeau") + "</span>" +
+      "<div><p>" + texte + "</p>" +
+      '<button class="btn btn-principal" type="button" data-prendre-pack="' + echapper(s.pack.slug) + '" data-pieces="' +
+        echapper(s.presents.map(function (p) { return p.slug; }).join(",")) + '">' +
+        (s.manquants.length ? "Prendre le pack" : "Remplacer par le pack") + "</button></div>";
+  }
+
+  /* Le pack remplace les produits qu'il contient (un de chaque) */
+  function prendrePack(slugPack, pieces) {
+    const pack = produit(slugPack);
+    if (!pack) return;
+    let articles = lire();
+    pieces.forEach(function (slug) {
+      const ligne = articles.find(function (a) { return a.slug === slug; });
+      if (ligne) ligne.quantite -= 1;
+    });
+    articles = articles.filter(function (a) { return a.quantite > 0; });
+    const ligne = articles.find(function (a) { return a.slug === slugPack; });
+    if (ligne) ligne.quantite += 1;
+    else articles.push({ slug: slugPack, quantite: 1 });
+    oublierEnvoye();
+    ecrire(articles);
+    notifier(pack.nom + " dans votre panier");
   }
 
   function majTotaux() {
@@ -302,6 +369,8 @@ const Panier = (function () {
     if (localisation) message.push("Localisation : " + localisation);
     message.push("Paiement : " + f.paiement.value);
     if (f.note.value.trim()) message.push("Note : " + f.note.value.trim());
+    // Lien pour suivre sa commande sans compte (page suivi.html)
+    if (numero) message.push("", "Suivre ma commande : " + new URL("suivi?n=" + encodeURIComponent(numero), location.href).href);
     message.push("", "Merci de confirmer ma commande 🙏");
     garderInfos(f);
     // Le panier est vidé (sa copie permet de le remettre si le message n'a pas été envoyé)
@@ -342,9 +411,10 @@ const Panier = (function () {
     // Prix ou frais changés dans l'Admin : le panier suit
     document.addEventListener("catalogue:maj", function () { remplirZones(); dessiner(); majCompteur(); });
     document.addEventListener("click", function (e) {
-      const t = e.target.closest("[data-ajouter],[data-plus],[data-moins],[data-retirer],[data-ouvrir-panier],[data-fermer-panier],[data-remettre-panier]");
+      const t = e.target.closest("[data-ajouter],[data-plus],[data-moins],[data-retirer],[data-ouvrir-panier],[data-fermer-panier],[data-remettre-panier],[data-prendre-pack]");
       if (!t) return;
       if (t.hasAttribute("data-remettre-panier")) remettrePanier();
+      if (t.dataset.prendrePack) prendrePack(t.dataset.prendrePack, (t.dataset.pieces || "").split(",").filter(Boolean));
       if (t.dataset.ajouter) ajouter(t.dataset.ajouter, 1);
       if (t.dataset.plus) changer(t.dataset.plus, 1);
       if (t.dataset.moins) changer(t.dataset.moins, -1);

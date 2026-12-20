@@ -178,6 +178,16 @@
 
     <!-- 2. Commandes -->
     <div class="admin-panneau" data-panneau="commandes" hidden>
+      <!-- Avis des clientes : rien n'est publié sans toi (js/admin.js) -->
+      <article class="admin-carte carte-avis" data-carte-avis hidden>
+        <h2>Avis à publier <b class="compteur-onglet" data-nb-avis></b></h2>
+        <p class="admin-aide">Sur une commande livrée, touche <b>Demander un avis</b> : la cliente reçoit son lien sur WhatsApp. Son avis arrive ici. <b>Publier</b> = il s'affiche sur l'accueil et sur la page du produit (prénom seulement).</p>
+        <ul class="liste-avis" data-liste-avis></ul>
+        <details class="avis-publies-admin" data-avis-publies-bloc hidden>
+          <summary>Avis publiés sur le site (<span data-nb-avis-publies></span>)</summary>
+          <ul class="liste-avis" data-liste-avis-publies></ul>
+        </details>
+      </article>
       <div class="admin-barre">
         <div class="filtres filtres-admin" role="group" aria-label="Statut" data-filtre-statut>
           <button type="button" data-statut="EN_ATTENTE" aria-pressed="true">En attente</button>

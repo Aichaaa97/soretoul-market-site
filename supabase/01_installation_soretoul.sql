@@ -1687,3 +1687,146 @@ begin
 end $$;
 revoke execute on function public.stats_visites(text) from public, anon;
 grant  execute on function public.stats_visites(text) to authenticated;
+
+-- =====================================================================
+--  AVIS DES CLIENTES
+--  Chaque commande a une clé secrète (avis_jeton). Dans l'Admin, le
+--  bouton « Demander un avis » envoie à la cliente un lien avec cette clé.
+--  Elle met des étoiles et un petit texte. RIEN n'est publié tant que tu
+--  n'as pas touché « Publier » dans l'Admin (Commandes).
+--  Un seul avis par commande, et seulement une commande livrée.
+-- =====================================================================
+alter table public.commandes add column if not exists avis_jeton uuid not null default gen_random_uuid();
+create unique index if not exists commandes_avis_jeton_idx on public.commandes (avis_jeton);
+
+create table if not exists public.avis (
+  id          bigint generated always as identity primary key,
+  commande_id uuid not null unique references public.commandes(id) on delete cascade,
+  prenom      text not null check (char_length(prenom) between 1 and 40),
+  note        smallint not null check (note between 1 and 5),
+  texte       text check (texte is null or char_length(texte) <= 600),
+  produits    text check (produits is null or char_length(produits) <= 300),  -- ex. « Pack Essentiel »
+  slugs       text[] not null default '{}',                                  -- pour la page du produit
+  statut      text not null default 'EN_ATTENTE' check (statut in ('EN_ATTENTE', 'PUBLIE', 'MASQUE')),
+  created_at  timestamptz not null default now(),
+  publie_le   timestamptz
+);
+create index if not exists avis_publies_idx on public.avis (publie_le desc) where statut = 'PUBLIE';
+alter table public.avis enable row level security;
+revoke all on public.avis from anon, authenticated;
+grant select, update, delete on public.avis to authenticated;
+drop policy if exists "avis : admin seulement" on public.avis;
+create policy "avis : admin seulement" on public.avis
+  for all to authenticated
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- La page avis.html lit la commande liée au lien (prénom et produits seulement)
+create or replace function public.avis_commande(p_jeton uuid)
+returns json language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_c public.commandes;
+begin
+  select * into v_c from public.commandes where avis_jeton = p_jeton;
+  if not found then return null; end if;
+  return json_build_object(
+    'numero', v_c.numero,
+    'prenom', split_part(trim(v_c.nom_client), ' ', 1),
+    'livree', v_c.statut = 'VALIDEE',
+    'deja', exists (select 1 from public.avis a where a.commande_id = v_c.id),
+    'produits', (select coalesce(json_agg(l.nom_produit order by l.id), '[]'::json)
+                   from public.commande_lignes l where l.commande_id = v_c.id));
+end $$;
+
+create or replace function public.laisser_avis(p_jeton uuid, p_note integer, p_texte text default null, p_prenom text default null)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_c public.commandes;
+  v_prenom text;
+begin
+  select * into v_c from public.commandes where avis_jeton = p_jeton;
+  if not found then
+    raise exception 'Ce lien n''est pas valide. Écrivez-nous sur WhatsApp.';
+  end if;
+  if v_c.statut <> 'VALIDEE' then
+    raise exception 'Vous pourrez donner votre avis une fois votre commande livrée.';
+  end if;
+  if p_note is null or p_note < 1 or p_note > 5 then
+    raise exception 'Choisissez de 1 à 5 étoiles.';
+  end if;
+  if exists (select 1 from public.avis where commande_id = v_c.id) then
+    raise exception 'Vous avez déjà donné votre avis pour cette commande. Merci !';
+  end if;
+  v_prenom := left(coalesce(nullif(trim(coalesce(p_prenom, '')), ''), split_part(trim(v_c.nom_client), ' ', 1)), 40);
+  insert into public.avis (commande_id, prenom, note, texte, produits, slugs)
+  values (v_c.id, v_prenom, p_note,
+          nullif(left(trim(coalesce(p_texte, '')), 600), ''),
+          (select left(string_agg(distinct l.nom_produit, ', '), 300) from public.commande_lignes l where l.commande_id = v_c.id),
+          (select coalesce(array_agg(distinct p.slug), '{}') from public.commande_lignes l
+             join public.produits p on p.id = l.produit_id where l.commande_id = v_c.id));
+end $$;
+
+-- Les avis publiés, affichés sur le site (prénom, étoiles, texte, produit)
+create or replace function public.avis_publies(p_slug text default null)
+returns json language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(x), '[]'::json) from (
+    select a.prenom, a.note, a.texte, a.produits, a.slugs, a.publie_le
+      from public.avis a
+     where a.statut = 'PUBLIE' and (p_slug is null or p_slug = any (a.slugs))
+     order by a.publie_le desc
+     limit 30) x;
+$$;
+
+-- =====================================================================
+--  SUIVI DE COMMANDE SANS COMPTE (page « Où en est ma commande ? »)
+--  La cliente tape son numéro de commande ET son téléphone : il faut les
+--  deux, pour que personne d'autre ne voie sa commande. On ne renvoie
+--  ni son nom, ni son adresse : seulement l'étape et les articles.
+--  Trop d'essais ratés avec un même téléphone → bloqué pendant 1 heure.
+-- =====================================================================
+create table if not exists public.suivi_essais (
+  telephone  text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists suivi_essais_idx on public.suivi_essais (telephone, created_at);
+alter table public.suivi_essais enable row level security;
+revoke all on public.suivi_essais from anon, authenticated;
+
+create or replace function public.suivre_commande(p_numero text, p_telephone text)
+returns json language plpgsql security definer set search_path = '' as $$
+declare
+  v_tel  text := right(regexp_replace(coalesce(p_telephone, ''), '[^0-9]', '', 'g'), 9);
+  v_num  text := 'SM-' || regexp_replace(coalesce(p_numero, ''), '[^0-9]', '', 'g');
+  v_c    public.commandes;
+begin
+  if char_length(v_tel) < 8 then
+    raise exception 'Vérifiez votre numéro de téléphone.';
+  end if;
+  if v_num = 'SM-' then
+    raise exception 'Indiquez votre numéro de commande (ex. SM-1081).';
+  end if;
+  if (select count(*) from public.suivi_essais
+       where telephone = v_tel and created_at > now() - interval '1 hour') >= 10 then
+    raise exception 'Trop d''essais. Réessayez dans une heure ou écrivez-nous sur WhatsApp.';
+  end if;
+  select * into v_c from public.commandes
+   where numero = v_num
+     and right(regexp_replace(coalesce(telephone, ''), '[^0-9]', '', 'g'), 9) = v_tel;
+  if not found then
+    delete from public.suivi_essais where created_at < now() - interval '1 day';
+    insert into public.suivi_essais (telephone) values (v_tel);
+    return null;
+  end if;
+  return json_build_object(
+    'numero', v_c.numero, 'statut', v_c.statut, 'created_at', v_c.created_at,
+    'confiee_le', v_c.confiee_le, 'validee_le', v_c.validee_le, 'annulee_le', v_c.annulee_le,
+    'zone', v_c.zone, 'frais_livraison', v_c.frais_livraison, 'total', v_c.total,
+    'avis_jeton', case when v_c.statut = 'VALIDEE' then v_c.avis_jeton end,
+    'avis_donne', exists (select 1 from public.avis a where a.commande_id = v_c.id),
+    'lignes', (select coalesce(json_agg(json_build_object('nom', l.nom_produit, 'quantite', l.quantite) order by l.id), '[]'::json)
+                 from public.commande_lignes l where l.commande_id = v_c.id));
+end $$;
+
+revoke execute on function public.suivre_commande(text, text), public.avis_commande(uuid),
+  public.laisser_avis(uuid, integer, text, text), public.avis_publies(text) from public;
+grant execute on function public.suivre_commande(text, text), public.avis_commande(uuid),
+  public.laisser_avis(uuid, integer, text, text), public.avis_publies(text) to anon, authenticated;

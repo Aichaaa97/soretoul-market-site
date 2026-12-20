@@ -57,7 +57,7 @@
   };
   const CLE_PERIODE = "soretoul_admin_periode";
 
-  let donnees = { commandes: [], produits: [], profils: [], caisse: [], packs: [], alertes: [] };
+  let donnees = { commandes: [], produits: [], profils: [], caisse: [], packs: [], alertes: [], avis: [] };
   let filtreStatut = "EN_ATTENTE";
   let periode = PERIODES[relire(CLE_PERIODE)] ? relire(CLE_PERIODE) : "mois";
 
@@ -108,14 +108,16 @@
     if (apercu) { dessinerTout(); return; }
     // Les fonctions *_admin donnent aussi les coûts d'achat et les commissions,
     // que les clients ne peuvent pas lire.
-    const [c, p, pr, ca, pk, al] = await Promise.all([
+    const [c, p, pr, ca, pk, al, av] = await Promise.all([
       sb.rpc("commandes_admin", { p_limite: 3000 }),
       sb.rpc("produits_admin"),
       sb.from("profiles").select("id, nom, telephone, quartier, email, accepte_marketing, role, created_at"),
       sb.from("caisse_mouvements").select("*").order("le"),
       sb.from("pack_composants").select("pack_id, composant_id, quantite"),
       // « Préviens-moi » : une erreur ici ne bloque pas le reste de l'Admin
-      sb.from("alertes_stock").select("id, produit_id, nom, telephone, created_at").is("prevenue_le", null).order("created_at")
+      sb.from("alertes_stock").select("id, produit_id, nom, telephone, created_at").is("prevenue_le", null).order("created_at"),
+      // Avis des clientes : une erreur ici (SQL pas encore lancé) ne bloque rien
+      sb.from("avis").select("id, commande_id, prenom, note, texte, produits, statut, created_at, publie_le").order("created_at", { ascending: false })
     ]);
     const err = c.error || p.error || pr.error || ca.error || pk.error;
     if (err) { erreur(err); return; }
@@ -125,6 +127,7 @@
     donnees.caisse = ca.data || [];
     donnees.packs = pk.data || [];
     donnees.alertes = al.error ? [] : (al.data || []);
+    donnees.avis = av.error ? [] : (av.data || []);
     dessinerTout();
     chargerVisites();
   }
@@ -142,6 +145,7 @@
     dessinerCommandes();
     dessinerProduits();
     dessinerAlertes();
+    dessinerAvis();
     dessinerClients();
     dessinerVisites();
     const n = donnees.commandes.filter(function (c) { return c.statut === "EN_ATTENTE"; }).length;
@@ -528,6 +532,7 @@
           (telWa(c.telephone) ? '<a class="btn btn-whatsapp" href="https://wa.me/' + telWa(c.telephone) + "?text=" + encodeURIComponent(messageClient(c)) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Écrire</a>" +
             '<a class="btn btn-contour" href="tel:+' + telWa(c.telephone) + '">' + icone("telephone") + "Appeler</a>" : "") +
           (c.statut === "EN_ATTENTE" ? '<button class="btn btn-principal" type="button" data-livrer="' + c.id + '">' + icone("coche") + "Livrée</button>" : "") +
+          (c.statut === "VALIDEE" ? boutonAvis(c) : "") +
           (c.statut !== "ANNULEE" ? '<button class="btn btn-contour" type="button" data-modifier="' + c.id + '">Modifier</button>' +
             '<button class="btn btn-annuler" type="button" data-annuler="' + c.id + '">Annuler</button>' : "") +
         "</div>" +
@@ -901,6 +906,65 @@
     return infoCalcul("Stock du pack", pluriel(n, "pack") + " possible" + (n > 1 ? "s" : ""),
       limites.length ? (n ? "Limité par " : "Épuisé : ") + limites.join(", ") : "");
   }
+
+  /* ---------- Avis des clientes ----------
+     1. Commande livrée → bouton « Demander un avis » : WhatsApp s'ouvre avec
+        un message + le lien personnel de la cliente (avis?j=clé secrète).
+     2. Elle met ses étoiles et son texte sur le site.
+     3. Ici : « Publier » (il s'affiche sur l'accueil et la fiche produit)
+        ou « Ne pas publier ». Rien ne s'affiche sans ton accord. */
+  function avisDe(c) { return (donnees.avis || []).find(function (a) { return a.commande_id === c.id; }); }
+  function lienAvis(c) { return new URL("avis?j=" + encodeURIComponent(c.avis_jeton || "exemple"), location.href).href; }
+  function etoiles(n) { return '<span class="admin-etoiles" aria-label="' + n + ' sur 5">' + "★".repeat(n) + '<span class="avis-etoiles-vides">' + "★".repeat(5 - n) + "</span></span>"; }
+  function boutonAvis(c) {
+    const a = avisDe(c);
+    if (a) return '<span class="etiquette-avis">' + etoiles(a.note) + (a.statut === "PUBLIE" ? " Avis publié" : a.statut === "MASQUE" ? " Avis non publié" : " Avis à publier") + "</span>";
+    if (!telWa(c.telephone) || c.canal === "MANUEL" && !c.avis_jeton) return "";
+    const prenom = (c.nom_client || "").split(" ")[0];
+    const msg = "Bonjour " + prenom + ", ici SORETOUL MARKET 😊 Merci pour votre confiance ! " +
+      "Votre avis nous aiderait beaucoup (1 minute, quelques étoiles suffisent) : " + lienAvis(c);
+    return '<a class="btn btn-contour" href="https://wa.me/' + telWa(c.telephone) + "?text=" + encodeURIComponent(msg) + '" target="_blank" rel="noopener">' + icone("etoile") + "Demander un avis</a>";
+  }
+  function ligneAvis(a, publie) {
+    const c = donnees.commandes.find(function (x) { return x.id === a.commande_id; });
+    return "<li>" +
+      '<div class="avis-admin-tete">' + etoiles(a.note) + "<b>" + echapper(a.prenom) + "</b><small>" + (c ? echapper(c.numero) + " · " : "") + dateCourte(a.created_at) + "</small></div>" +
+      (a.produits ? '<p class="avis-admin-produit">' + echapper(a.produits) + "</p>" : "") +
+      "<blockquote>" + (a.texte ? echapper(a.texte) : "<i>Pas de texte, seulement les étoiles.</i>") + "</blockquote>" +
+      '<div class="alertes-stock-actions">' + (publie
+        ? '<button class="btn btn-contour" type="button" data-avis-statut="MASQUE" data-avis-id="' + a.id + '">Retirer du site</button>'
+        : '<button class="btn btn-principal" type="button" data-avis-statut="PUBLIE" data-avis-id="' + a.id + '">' + icone("coche") + "Publier</button>" +
+          '<button class="btn btn-contour" type="button" data-avis-statut="MASQUE" data-avis-id="' + a.id + '">Ne pas publier</button>') +
+      "</div></li>";
+  }
+  function dessinerAvis() {
+    const tous = donnees.avis || [];
+    const attente = tous.filter(function (a) { return a.statut === "EN_ATTENTE"; });
+    const publies = tous.filter(function (a) { return a.statut === "PUBLIE"; });
+    $("[data-carte-avis]").hidden = !attente.length && !publies.length;
+    $("[data-nb-avis]").textContent = attente.length || "";
+    $("[data-liste-avis]").innerHTML = attente.length ? attente.map(function (a) { return ligneAvis(a, false); }).join("")
+      : '<li class="admin-vide">Aucun avis à publier pour le moment.</li>';
+    $("[data-avis-publies-bloc]").hidden = !publies.length;
+    $("[data-nb-avis-publies]").textContent = publies.length;
+    $("[data-liste-avis-publies]").innerHTML = publies.map(function (a) { return ligneAvis(a, true); }).join("");
+  }
+  document.addEventListener("click", async function (e) {
+    const b = e.target.closest("[data-avis-statut]");
+    if (!b) return;
+    const id = Number(b.dataset.avisId), statut = b.dataset.avisStatut;
+    const maj = { statut: statut, publie_le: statut === "PUBLIE" ? new Date().toISOString() : null };
+    if (!apercu) {
+      b.disabled = true;
+      const r = await sb.from("avis").update(maj).eq("id", id);
+      if (r.error) { b.disabled = false; erreur(r.error); return; }
+    }
+    const a = donnees.avis.find(function (x) { return x.id === id; });
+    if (a) Object.assign(a, maj);
+    dessinerAvis();
+    dessinerCommandes();
+    Panier.notifier(statut === "PUBLIE" ? "Avis publié sur le site ✓" : "Avis retiré du site");
+  });
 
   /* ---------- « Préviens-moi » : clientes à prévenir au retour d'un produit ---------- */
   function dessinerAlertes() {
@@ -1421,7 +1485,10 @@
       COMPOSITION_EXEMPLE[id].forEach(function (c) { packs.push({ pack_id: Number(id), composant_id: c, quantite: 1 }); });
     });
     donnees = { commandes: reel ? [] : ex.commandes, produits: ex.produits, profils: [{ id: "l1", nom: "Exemple Moussa", email: "moussa@exemple.sn", role: "livreur" }, { id: "l2", nom: "Exemple Ibou", email: "ibou@exemple.sn", role: "livreur" }], caisse: reel ? [] : ex.caisse, packs: packs,
-      alertes: reel ? [] : [{ id: 1, produit_id: (ex.produits.find(function (p) { return !p.est_pack && p.type_vente !== "commission"; }) || {}).id, nom: "Exemple Ndèye", telephone: "+221700000009", created_at: new Date(Date.now() - 3 * 864e5).toISOString() }] };
+      alertes: reel ? [] : [{ id: 1, produit_id: (ex.produits.find(function (p) { return !p.est_pack && p.type_vente !== "commission"; }) || {}).id, nom: "Exemple Ndèye", telephone: "+221700000009", created_at: new Date(Date.now() - 3 * 864e5).toISOString() }],
+      avis: reel ? [] : [
+        { id: 1, commande_id: "ex3", prenom: "Exemple Aminata", note: 5, texte: "Exemple : très contente de ma brosse, livrée le jour même !", produits: "Brosse à dents électrique", statut: "EN_ATTENTE", created_at: new Date(Date.now() - 864e5).toISOString() },
+        { id: 2, commande_id: "ex5", prenom: "Exemple Khady", note: 4, texte: "Exemple : le masseur soulage bien mon genou.", produits: "Masseur chauffant", statut: "PUBLIE", created_at: new Date(Date.now() - 5 * 864e5).toISOString(), publie_le: new Date(Date.now() - 4 * 864e5).toISOString() }] };
     if (reel) {
       donnees.produits.forEach(function (p) {
         const c = reel.couts[p.slug];

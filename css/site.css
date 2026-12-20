@@ -1155,3 +1155,77 @@ p { margin: 0 0 1em; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .entree, .hero-visuel { opacity: 1; }
 }
+
+
+/* =====================================================================
+   SUGGESTION DE PACK (panier), SUIVI DE COMMANDE, AVIS DES CLIENTES
+   ===================================================================== */
+/* Panier : « Remplacez par le pack et économisez » */
+.panier-suggestion { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: start; margin: 14px 0 4px; padding: 14px; border-radius: 14px; background: var(--bleu-pack); border: 1px solid #BFD9F5; }
+.panier-suggestion[hidden] { display: none; }
+.panier-suggestion-icone { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--bleu); color: var(--blanc); }
+.panier-suggestion-icone .icone { width: 20px; height: 20px; }
+.panier-suggestion p { margin: 0 0 10px; font-size: .86rem; line-height: 1.45; }
+.panier-suggestion b { color: var(--bleu); }
+.panier-suggestion s { color: var(--gris-texte); }
+.panier-suggestion .btn { min-height: 40px; padding: 8px 16px; font-size: .86rem; }
+
+/* Pages simples (suivi, avis) */
+.page-simple { max-width: 560px; }
+.page-simple h1 { font-size: clamp(1.6rem, 6vw, 2.2rem); margin: 0; }
+.page-simple-aide { color: var(--gris-texte); margin: 0 0 18px; }
+.page-simple-aide a { color: var(--bleu); font-weight: 600; }
+.carte-simple { padding: 20px; border-radius: var(--rayon); border: 1px solid var(--gris-bordure); background: var(--blanc); box-shadow: var(--ombre); margin-bottom: 18px; }
+.carte-simple[hidden] { display: none; }
+.carte-simple .btn-large { width: 100%; }
+
+/* Suivi : les étapes */
+.suivi-resultat .btn { width: 100%; margin-top: 12px; }
+.suivi-exemple { margin: 0 0 10px; font-size: .75rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--cyan); }
+.suivi-annulee { margin: 0 0 12px; color: var(--gris-texte); }
+.suivi-etapes { list-style: none; margin: 6px 0 16px; padding: 0; }
+.suivi-etapes li { position: relative; display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding-bottom: 16px; }
+.suivi-etapes li:not(:last-child)::after { content: ""; position: absolute; left: 14px; top: 30px; bottom: 0; width: 2px; background: var(--gris-bordure); }
+.suivi-etapes li.faite:not(:last-child)::after { background: var(--bleu); }
+.suivi-point { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--gris-bordure); background: var(--blanc); color: var(--blanc); }
+.suivi-point .icone { width: 16px; height: 16px; }
+.suivi-etapes .faite .suivi-point { background: var(--bleu); border-color: var(--bleu); }
+.suivi-etapes .actuelle .suivi-point { background: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 0 5px #D6F1FC; }
+.suivi-etapes b { display: block; padding-top: 4px; font-size: .95rem; }
+.suivi-etapes .a-venir b { color: var(--gris-texte); font-weight: 500; }
+.suivi-etapes small { display: block; color: var(--gris-texte); font-size: .8rem; }
+.suivi-compte { font-size: .88rem; }
+
+/* Page avis : les étoiles à toucher */
+.etoiles-choix { border: 0; margin: 0 0 14px; padding: 0; }
+.etoiles-choix legend { font-size: .82rem; font-weight: 600; margin-bottom: 6px; padding: 0; }
+.etoiles-boutons { display: flex; gap: 6px; }
+.form-contact .etoiles-boutons label { margin: 0; cursor: pointer; color: #D5DAE5; }
+.etoiles-boutons input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.etoiles-boutons .icone { width: 46px; height: 46px; display: block; transition: transform .15s, color .15s; }
+.etoiles-boutons label.allumee { color: #F5B301; }
+.etoiles-boutons label:active .icone { transform: scale(.9); }
+.etoiles-boutons label:focus-within { outline: 2px solid var(--bleu); outline-offset: 2px; border-radius: 8px; }
+.etoiles-texte { margin: 6px 0 0; font-size: .88rem; font-weight: 600; color: var(--bleu); }
+.avis-message p { margin: 0 0 10px; }
+.avis-message .btn { margin-top: 6px; }
+
+/* Avis publiés sur le site (accueil, fiche produit) */
+.avis-etoiles-vides { color: #D5DAE5; }
+.avis-client blockquote i { color: var(--gris-texte); }
+
+/* Admin : avis à publier (pas de rouge) */
+.carte-avis { margin-bottom: 18px; }
+.liste-avis { list-style: none; margin: 0; padding: 0; }
+.liste-avis > li { padding: 12px 0; border-bottom: 1px solid var(--gris-bordure); }
+.liste-avis > li:last-child { border-bottom: 0; }
+.avis-admin-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.avis-admin-tete small { color: var(--gris-texte); font-size: .78rem; }
+.admin-etoiles { color: #F5B301; letter-spacing: 1px; }
+.avis-admin-produit { margin: 2px 0 0; font-size: .8rem; color: var(--gris-texte); }
+.liste-avis blockquote { margin: 8px 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--gris-clair); font-size: .9rem; }
+.avis-publies-admin { margin-top: 10px; }
+.avis-publies-admin summary { cursor: pointer; font-weight: 600; color: var(--bleu); font-size: .9rem; padding: 6px 0; }
+.etiquette-avis { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--gris-clair); font-size: .8rem; font-weight: 600; color: var(--gris-texte); }
+.carte-avis h2, .carte-alertes h2 { display: flex; align-items: center; gap: 10px; }
+.carte-avis h2 .compteur-onglet:empty, .carte-alertes h2 .compteur-onglet:empty { display: none; }

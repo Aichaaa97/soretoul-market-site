@@ -1,0 +1,105 @@
+/* =====================================================================
+   SORETOUL MARKET — « Où en est ma commande ? » (suivi.html)
+   ---------------------------------------------------------------------
+   La cliente tape son numéro de commande + son téléphone (pas besoin de
+   compte). La base (fonction suivre_commande) vérifie que les deux vont
+   ensemble et renvoie seulement l'étape et les articles.
+   - Lien direct depuis le message WhatsApp : suivi?n=SM-1081
+   - Le téléphone est pré-rempli s'il a déjà commandé sur ce téléphone.
+   ===================================================================== */
+(function () {
+  "use strict";
+  const form = document.querySelector("[data-form-suivi]");
+  const zone = document.querySelector("[data-suivi-resultat]");
+  const erreur = form.querySelector("[data-erreur]");
+  const enLigne = typeof Base !== "undefined" && Base.active;
+
+  function quand(d) {
+    if (!d) return "";
+    return new Date(d).toLocaleString("fr-FR", { timeZone: "Africa/Dakar", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function montrerErreur(texte) {
+    erreur.innerHTML = texte;
+    erreur.hidden = !texte;
+  }
+
+  function dessiner(c, exemple) {
+    const annulee = c.statut === "ANNULEE";
+    const etape = c.statut === "VALIDEE" ? 3 : c.confiee_le ? 2 : 1;
+    const etapes = [
+      { titre: "Commande reçue", detail: quand(c.created_at) },
+      { titre: "En cours de livraison", detail: c.confiee_le ? "Confiée au livreur · " + quand(c.confiee_le) : "Nous préparons votre commande" },
+      { titre: "Livrée", detail: c.validee_le ? quand(c.validee_le) : "" }
+    ];
+    const lignes = (c.lignes || []).map(function (l) {
+      return "<li><span>" + l.quantite + " × " + echapper(l.nom) + "</span></li>";
+    }).join("");
+    const aide = lienWhatsApp("Bonjour SORETOUL MARKET, j'ai une question sur ma commande " + c.numero + " : ");
+    zone.innerHTML =
+      (exemple ? '<p class="suivi-exemple">Exemple (aperçu du site)</p>' : "") +
+      '<div class="commande-tete"><b>' + echapper(c.numero) + "</b>" +
+        '<span class="statut statut-' + (annulee ? "annulee" : etape === 3 ? "livree" : "attente") + '">' +
+        (annulee ? "Annulée" : etape === 3 ? "Livrée" : "En cours") + "</span></div>" +
+      (annulee
+        ? '<p class="suivi-annulee">Cette commande a été annulée. Une question&nbsp;? Écrivez-nous.</p>'
+        : '<ol class="suivi-etapes">' + etapes.map(function (e, i) {
+            const etat = i + 1 < etape ? "faite" : i + 1 === etape ? "actuelle" : "a-venir";
+            return '<li class="' + etat + '"><span class="suivi-point">' + (i + 1 <= etape ? icone("coche") : "") + "</span>" +
+              "<div><b>" + e.titre + "</b>" + (e.detail && i + 1 <= etape ? "<small>" + echapper(e.detail) + "</small>" : "") + "</div></li>";
+          }).join("") + "</ol>") +
+      '<ul class="commande-lignes">' + lignes + "</ul>" +
+      '<div class="commande-pied"><span>' + (c.zone ? "Livraison : " + echapper(c.zone) : "") + "</span><b>Total " + formaterPrix(c.total) +
+        (c.frais_livraison === null ? " + transport" : "") + "</b></div>" +
+      (c.statut === "VALIDEE" && c.avis_jeton && !c.avis_donne
+        ? '<a class="btn btn-principal" href="avis?j=' + encodeURIComponent(c.avis_jeton) + '">' + icone("etoile") + "Donner mon avis</a>" : "") +
+      '<a class="btn btn-whatsapp" href="' + echapper(aide) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Une question sur ma commande</a>";
+    zone.hidden = false;
+  }
+
+  function exemple(numero) {
+    const il = function (h) { return new Date(Date.now() - h * 3600e3).toISOString(); };
+    return { numero: numero || "SM-1081", statut: "EN_ATTENTE", created_at: il(5), confiee_le: il(1), validee_le: null,
+      zone: "Rufisque", frais_livraison: 1000, total: 17900, lignes: [{ nom: "Pack Essentiel", quantite: 1 }] };
+  }
+
+  async function chercher() {
+    montrerErreur("");
+    const numero = form.numero.value.trim(), tel = form.telephone.value.trim();
+    if (!/\d/.test(numero) || tel.replace(/\D/g, "").length < 8) {
+      montrerErreur("Merci d'indiquer votre numéro de commande et votre téléphone.");
+      zone.hidden = true;
+      return;
+    }
+    if (!enLigne) { dessiner(exemple(numero.toUpperCase()), true); return; }
+    const bouton = form.querySelector('[type="submit"]');
+    bouton.disabled = true;
+    bouton.textContent = "Recherche…";
+    try {
+      const c = await Base.appeler("suivre_commande", { p_numero: numero, p_telephone: tel });
+      if (!c) {
+        zone.hidden = true;
+        montrerErreur("Aucune commande trouvée avec ce numéro et ce téléphone. Vérifiez les deux (le téléphone doit être celui de la commande).");
+      } else {
+        dessiner(c, false);
+        zone.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    } catch (err) {
+      zone.hidden = true;
+      montrerErreur(err.metier ? echapper(err.message) : "Connexion impossible pour le moment. Réessayez dans un instant.");
+    }
+    bouton.disabled = false;
+    bouton.textContent = "Voir ma commande";
+  }
+
+  form.addEventListener("submit", function (e) { e.preventDefault(); chercher(); });
+
+  // Pré-remplissage : numéro depuis le lien, téléphone depuis la dernière commande sur ce téléphone
+  const n = new URLSearchParams(location.search).get("n");
+  if (n) form.numero.value = n.slice(0, 20);
+  try {
+    const infos = JSON.parse(localStorage.getItem("soretoul_infos_livraison") || "null");
+    if (infos && infos.telephone) form.telephone.value = infos.telephone;
+  } catch (e) { /* rien */ }
+  if (form.numero.value && form.telephone.value) chercher();
+})();

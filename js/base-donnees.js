@@ -141,5 +141,24 @@ const Base = (function () {
     });
   }
 
-  return { active: active, passerCommande: passerCommande, demanderAlerte: demanderAlerte, jetonClient: jetonClient };
+  /* ---------- 4. Appel d'une fonction de la base (suivi, avis…) ----------
+     Renvoie la réponse, ou une erreur : err.metier = message à montrer. */
+  function appeler(fonction, corps) {
+    return fetch(SUPABASE_URL + "/rest/v1/rpc/" + fonction, {
+      method: "POST",
+      headers: entetes(jetonClient()),
+      body: JSON.stringify(corps || {})
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        let corpsRecu = null;
+        try { corpsRecu = t ? JSON.parse(t) : null; } catch (e) { corpsRecu = null; }
+        if (r.ok) return corpsRecu;
+        const err = new Error((corpsRecu && corpsRecu.message) || "Erreur");
+        err.metier = r.status === 400 && corpsRecu && corpsRecu.code === "P0001";
+        throw err;
+      });
+    });
+  }
+
+  return { active: active, passerCommande: passerCommande, demanderAlerte: demanderAlerte, jetonClient: jetonClient, appeler: appeler };
 })();

@@ -94,6 +94,8 @@ const PAGES_MENU = [
         <a class="btn btn-principal" href="boutique">Voir les produits</a>
       </div>
       <ul id="panier-liste" class="panier-liste"></ul>
+      <!-- Suggestion de pack (js/panier.js) : « Remplacez par le pack et économisez… » -->
+      <div id="panier-suggestion" class="panier-suggestion" hidden></div>
       <form id="form-commande" class="form-commande" novalidate>
         <div id="panier-commande">
           <h3>Vos informations de livraison</h3>
@@ -150,6 +152,7 @@ const PAGES_MENU = [
       </div>
       <div><h3>Navigation</h3><ul>${PAGES_MENU.map(function (p) { return '<li><a href="' + p.lien + '">' + p.nom + "</a></li>"; }).join("")}</ul></div>
       <div><h3>Aide</h3><ul>
+        <li><a href="suivi">Où en est ma commande ?</a></li>
         <li><a href="contact#echanges">Échanges et retours</a></li>
         <li><a href="contact#livraison">Livraison et paiement</a></li>
         <li><a href="contact#faq">Questions fréquentes</a></li>
