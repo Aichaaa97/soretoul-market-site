@@ -66,6 +66,7 @@
         <div class="reseaux reseaux-bleus">
           <a data-lien="tiktok" target="_blank" rel="noopener" aria-label="TikTok"><span data-icone="tiktok"></span></a>
           <a data-lien="instagram" target="_blank" rel="noopener" aria-label="Instagram"><span data-icone="instagram"></span></a>
+          <a data-lien="mail" aria-label="Nous écrire par mail"><span data-icone="mail"></span></a>
         </div>
       </article>
     </div>
@@ -92,7 +93,7 @@
       </form>
 
       <!-- Questions fréquentes : ✏️ modifie les réponses ici -->
-      <div class="faq">
+      <div class="faq" id="faq">
         <h2>Questions <em>fréquentes</em></h2>
         <details open>
           <summary>Comment commander&nbsp;?</summary>
@@ -102,16 +103,17 @@
           <summary>Combien coûte la livraison&nbsp;?</summary>
           <ul class="faq-zones" data-zones></ul>
         </details>
-        <details>
+        <details id="livraison">
           <summary>Puis-je payer à la livraison&nbsp;?</summary>
-          <p><b>Oui.</b> À Rufisque et à Dakar, tu paies en espèces au livreur quand tu reçois ta commande. Tu peux aussi payer par Wave ou Orange Money si tu préfères.</p>
+          <p><b>Oui, à Rufisque et à Dakar.</b> Tu paies en espèces au livreur quand tu reçois ta commande. Tu peux aussi payer par Wave ou Orange Money si tu préfères.</p>
+          <p><b>Pour les régions</b> (Thiès, Mbour…), le livreur ne peut pas se déplacer jusque chez toi : on amène ton colis jusqu'à la voiture qui part dans ta ville, et tu paies <b>avant</b> qu'on le remette au chauffeur. Les frais de transport te sont confirmés sur WhatsApp.</p>
         </details>
         <details>
           <summary>Comment payer&nbsp;?</summary>
-          <p>À Rufisque et à Dakar : paiement à la livraison (espèces), Wave ou Orange Money. Pour les régions, le paiement se fait avant l'envoi.</p>
+          <p>À Rufisque et à Dakar : paiement à la livraison (espèces), Wave ou Orange Money. Pour les régions, tu paies avant qu'on remette ton colis au chauffeur.</p>
         </details>
-        <details>
-          <summary>Que faire si mon produit a un souci&nbsp;?</summary>
+        <details id="echanges">
+          <summary>Que faire si mon produit a un souci&nbsp;? (échanges et retours)</summary>
           <p>Avant de partir, <b>chaque produit est testé</b> devant nous : s'il marche, on le met dans le sachet pour te le livrer.</p>
           <p>Si ton produit arrive abîmé ou ne marche pas, tu as <b>7 jours</b> après la livraison pour nous le signaler sur WhatsApp, avec une photo ou une petite vidéo du problème.</p>
           <ul class="faq-liste">

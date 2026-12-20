@@ -10,7 +10,8 @@ const BOUTIQUE = {
   telephoneAffiche: "+221 71 038 41 20",
   telephoneLien: "+221710384120",          // pour les boutons « Appeler »
   whatsapp: "221710384120",                // sans + ni espaces (format wa.me)
-  adresse: "Rufisque",
+  adresse: "Rufisque, près de l'hôpital, rue Sumbergan",
+  email: "soretoulmarket@gmail.com",
   horaires: "Tous les jours de 10h à 22h",
   garantie: "7 jours",                     // délai pour signaler un souci
   creation: "16 avril 2026",            // date de création de la boutique
@@ -76,6 +77,7 @@ const ICONES = {
   accueil: '<path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>',
   boutique: '<path d="M20 4H4v2h16V4zm1 10v-2l-1-5H4l-1 5v2h1v6h10v-6h4v6h2v-6h1zm-9 4H6v-4h6v4z"/>',
   lecture: '<path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.03-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z"/>',
+  mail: '<path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/>',
   coche: '<path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>'
 };
 
@@ -94,8 +96,8 @@ function icone(nom, classe) {
 
 /* ---------------------------------------------------------------------
    Remplit automatiquement les zones marquées dans le HTML :
-   data-icone="nom"   data-lien="whatsapp|tiktok|instagram|telephone"
-   data-texte="telephone|adresse|horaires|garantie|creation"
+   data-icone="nom"   data-lien="whatsapp|tiktok|instagram|telephone|mail"
+   data-texte="telephone|adresse|horaires|garantie|creation|email"
    --------------------------------------------------------------------- */
 function remplirInfos(racine) {
   racine = racine || document;
@@ -108,10 +110,11 @@ function remplirInfos(racine) {
     if (type === "tiktok") el.href = BOUTIQUE.tiktok;
     if (type === "instagram") el.href = BOUTIQUE.instagram;
     if (type === "telephone") el.href = "tel:" + BOUTIQUE.telephoneLien;
+    if (type === "mail") el.href = "mailto:" + BOUTIQUE.email;
   });
   racine.querySelectorAll("[data-texte]").forEach(function (el) {
     const valeur = { telephone: BOUTIQUE.telephoneAffiche, adresse: BOUTIQUE.adresse, horaires: BOUTIQUE.horaires,
-                     garantie: BOUTIQUE.garantie, creation: BOUTIQUE.creation }[el.dataset.texte];
+                     garantie: BOUTIQUE.garantie, creation: BOUTIQUE.creation, email: BOUTIQUE.email }[el.dataset.texte];
     if (valeur) el.textContent = valeur;
   });
 }

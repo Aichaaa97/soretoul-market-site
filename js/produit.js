@@ -80,9 +80,9 @@
 
       /* Livraison, paiement, garantie */
       '<ul class="fiche-plus">' +
-        "<li>" + icone("livraison") + "<span><b>Livraison</b> Rufisque " + formaterPrix(1000) + " · Dakar " + formaterPrix(2500) + " · zones éloignées " + formaterPrix(3000) + ". Régions : paiement avant l'envoi.</span></li>" +
+        "<li>" + icone("livraison") + "<span><b>Livraison</b> Rufisque " + formaterPrix(1000) + " · Dakar " + formaterPrix(2500) + " · zones éloignées " + formaterPrix(3000) + ". Régions : on amène ton colis à la voiture, tu paies avant qu'on le remette au chauffeur.</span></li>" +
         "<li>" + icone("paiement") + "<span><b>Paiement</b> à la livraison, Wave ou Orange Money</span></li>" +
-        "<li>" + icone("bouclier") + "<span><b>Garantie " + echapper(BOUTIQUE.garantie) + "</b> : produit testé avant l'envoi, échange si souci (voir <a href=\"contact\">Contact</a>)</span></li>" +
+        "<li>" + icone("bouclier") + "<span><b>Garantie " + echapper(BOUTIQUE.garantie) + "</b> : produit testé avant l'envoi, échange si souci (<a href=\"contact#echanges\">voir les conditions</a>)</span></li>" +
       "</ul>" +
     "</div>";
 

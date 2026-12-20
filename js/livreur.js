@@ -218,6 +218,8 @@
   });
 
   /* ---------- Démarrage ---------- */
+  // Le téléphone du livreur n'est pas compté dans les visites du site
+  try { localStorage.setItem("soretoul_pas_compter", "livreur"); } catch (e) { /* pas grave */ }
   if (apercu) {
     $("[data-apercu]").hidden = false;
     const il = function (min) { return new Date(Date.now() - min * 60000).toISOString(); };

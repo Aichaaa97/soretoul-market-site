@@ -126,6 +126,14 @@
     donnees.packs = pk.data || [];
     donnees.alertes = al.error ? [] : (al.data || []);
     dessinerTout();
+    chargerVisites();
+  }
+
+  /* Visites : une erreur ici (SQL pas encore lancé) ne bloque rien */
+  async function chargerVisites() {
+    const r = await sb.rpc("stats_visites");
+    donnees.visites = r.error ? null : r.data;
+    dessinerVisites();
   }
 
   function dessinerTout() {
@@ -134,6 +142,7 @@
     dessinerProduits();
     dessinerAlertes();
     dessinerClients();
+    dessinerVisites();
     const n = donnees.commandes.filter(function (c) { return c.statut === "EN_ATTENTE"; }).length;
     const pastille = $("[data-nb-attente]");
     pastille.textContent = n;
@@ -306,6 +315,50 @@
     $("[data-graphe-tableau]").innerHTML = "<tr><th>" + (periode === "annee" ? "Mois" : "Jour") + "</th><th>Mon CA & commissions</th></tr>" + cases.map(function (k, i) {
       return "<tr><td>" + k.long + "</td><td>" + formaterPrix(valeurs[i]) + "</td></tr>";
     }).reverse().join("");
+  }
+
+  /* ---------- Visites du site (ne dépend pas de la période) ---------- */
+  const NOMS_PAGES = { accueil: "Accueil", boutique: "Boutique", produit: "Pages produits", guides: "Utilisation",
+    "a-propos": "À propos", contact: "Contact", favoris: "Favoris", compte: "Mon compte", "404": "Page introuvable" };
+  function pagesVues(n) { return nombre(n) + (n > 1 ? " pages vues" : " page vue"); }
+  function dessinerVisites() {
+    const carte = $(".carte-visites");
+    if (!carte) return;
+    const v = donnees.visites;
+    const graphe = $("[data-graphe-visites]"), listes = $(".visites-listes", carte);
+    graphe.hidden = listes.hidden = !v;
+    if (!v) {
+      $("[data-visites-tuiles]").innerHTML = '<p class="admin-aide">Le compteur n\'est pas encore prêt : lance le dernier bloc SQL dans Supabase (SQL Editor → Run).</p>';
+      return;
+    }
+    $("[data-visites-tuiles]").innerHTML = [
+      { titre: "Aujourd'hui", valeur: nombre(v.aujourdhui), detail: pagesVues(v.pages_aujourdhui) },
+      { titre: "7 derniers jours", valeur: nombre(v.semaine), detail: v.semaine > 1 ? "visiteurs" : "visiteur" },
+      { titre: "30 derniers jours", valeur: nombre(v.mois), detail: pagesVues(v.pages_mois) }
+    ].map(function (t) {
+      return '<article class="tuile"><h3>' + t.titre + '</h3><p class="tuile-valeur">' + t.valeur + '</p><p class="tuile-detail">' + t.detail + "</p></article>";
+    }).join("");
+    // Graphe : visiteurs par jour (même style que le graphe des ventes)
+    const jours = v.par_jour || [];
+    const max = Math.max.apply(null, jours.map(function (j) { return j.visiteurs; }).concat([1]));
+    const haut = max <= 4 ? 4 : Math.ceil(max / 4) * 4;
+    graphe.innerHTML =
+      '<div class="graphe-axe"><span>' + nombre(haut) + "</span><span>" + nombre(haut / 2) + "</span><span>0</span></div>" +
+      '<div class="graphe-zone" style="grid-template-columns:repeat(' + (jours.length || 1) + ',minmax(0,1fr))">' + jours.map(function (j, i) {
+        const long = new Date(j.jour + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+        return '<div class="graphe-col" tabindex="0" aria-label="' + long + " : " + pluriel(j.visiteurs, "visiteur") + '">' +
+          '<span class="graphe-barre" style="height:' + ((j.visiteurs / haut) * 100).toFixed(1) + '%"></span>' +
+          '<span class="graphe-bulle"><b>' + pluriel(j.visiteurs, "visiteur") + "</b>" + long + "</span>" +
+          '<span class="graphe-jour">' + (i % 2 === 1 ? String(+j.jour.slice(8, 10)) : "") + "</span></div>";
+      }).join("") + "</div>";
+    const liste = function (sel, lignes, nom, n, unite) {
+      $(sel).innerHTML = lignes.length ? lignes.map(function (x) {
+        return "<li><span>" + echapper(nom(x)) + "</span><b>" + pluriel(n(x), unite) + "</b></li>";
+      }).join("") : '<li class="vide">Pas encore de visites.</li>';
+    };
+    liste("[data-visites-produits]", (v.produits || []).slice(0, 8), function (x) { return x.nom; }, function (x) { return x.vues; }, "vue");
+    liste("[data-visites-sources]", v.sources || [], function (x) { return x.nom; }, function (x) { return x.visiteurs; }, "visiteur");
+    liste("[data-visites-pages]", v.pages || [], function (x) { return NOMS_PAGES[x.nom] || x.nom; }, function (x) { return x.vues; }, "vue");
   }
 
   /* ---------- 2. Commandes ---------- */
@@ -1334,6 +1387,7 @@
     });
     donnees = { commandes: reel ? [] : ex.commandes, produits: ex.produits, profils: [{ id: "l1", nom: "Exemple Moussa", email: "moussa@exemple.sn", role: "livreur" }, { id: "l2", nom: "Exemple Ibou", email: "ibou@exemple.sn", role: "livreur" }], caisse: reel ? [] : ex.caisse, packs: packs,
       alertes: reel ? [] : [{ id: 1, produit_id: (ex.produits.find(function (p) { return !p.est_pack && p.type_vente !== "commission"; }) || {}).id, nom: "Exemple Ndèye", telephone: "+221700000009", created_at: new Date(Date.now() - 3 * 864e5).toISOString() }] };
+    donnees.visites = visitesExemple();
     if (reel) {
       donnees.produits.forEach(function (p) {
         const c = reel.couts[p.slug];
@@ -1346,6 +1400,15 @@
       donnees.caisse = reel.caisse.map(function (m, i) { return Object.assign({ id: i + 1 }, m); });
       if (reel.bandeau) $("[data-apercu]").lastElementChild.innerHTML = reel.bandeau;
     }
+  }
+
+  function visitesExemple() {
+    const jours = [];
+    for (let i = 13; i >= 0; i--) jours.push({ jour: decaler(aujourdhui(), -i), visiteurs: [12, 18, 9, 22, 30, 25, 14, 19, 27, 35, 21, 16, 28, 11][13 - i] });
+    return { aujourdhui: 11, pages_aujourdhui: 46, semaine: 158, mois: 412, pages_mois: 1730, par_jour: jours,
+      produits: [{ nom: "Hydropulseur dentaire", vues: 320 }, { nom: "Pack Complet", vues: 254 }, { nom: "Brosse à dents électrique", vues: 140 }, { nom: "Gratte-langue 3 en 1 inoxydable", vues: 66 }],
+      sources: [{ nom: "Direct / WhatsApp", visiteurs: 260 }, { nom: "Instagram", visiteurs: 82 }, { nom: "TikTok", visiteurs: 47 }, { nom: "Google", visiteurs: 23 }],
+      pages: [{ nom: "accueil", vues: 610 }, { nom: "produit", vues: 540 }, { nom: "boutique", vues: 380 }, { nom: "contact", vues: 120 }, { nom: "guides", vues: 80 }] };
   }
 
   function exemple(sansCommandes) {
@@ -1395,6 +1458,7 @@
   }
 
   /* ---------- Démarrage ---------- */
+  try { localStorage.setItem("soretoul_pas_compter", "admin"); } catch (e) { /* pas grave */ }
   if (apercu) {
     $("[data-apercu]").hidden = false;
     chargerExemple();

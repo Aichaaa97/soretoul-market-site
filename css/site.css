@@ -478,7 +478,7 @@ p { margin: 0 0 1em; }
   .defile { grid-auto-columns: 44%; }
   .avis-liste { grid-auto-columns: 48%; }
   .grille { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 18px; }
-  .pied-grille { grid-template-columns: 1.4fr 1fr 1fr; }
+  .pied-grille { grid-template-columns: 1fr 1fr; }
 }
 
 /* ---------- Ordinateur ---------- */
@@ -530,7 +530,7 @@ p { margin: 0 0 1em; }
   .barre-achat { display: none; }
   .bandeau-guides { grid-template-columns: auto 1fr; text-align: left; padding: 50px 70px; gap: 60px; }
   .telephone-maquette { width: 190px; }
-  .pied-grille { grid-template-columns: 2fr 1fr 1fr; }
+  .pied-grille { grid-template-columns: 1.6fr 1fr 1fr 1.2fr; }
 }
 
 
@@ -830,6 +830,15 @@ p { margin: 0 0 1em; }
 .admin-carte { padding: 18px; border-radius: var(--rayon); background: var(--blanc); border: 1px solid var(--gris-bordure); min-width: 0; }
 .admin-carte h2 { font-size: 1.05rem; margin-bottom: 2px; color: var(--texte); }
 .admin-titre-espace { margin-top: 22px; }
+/* Visites du site (Admin) */
+.carte-visites { margin-top: 14px; }
+.tuiles.visites-tuiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.visites-tuiles .tuile { padding: 12px 10px; }
+.visites-titre { margin: 20px 0 4px; font-size: .92rem; color: var(--texte); }
+.visites-titre small { font-weight: 500; color: var(--gris-texte); font-size: .76rem; }
+.visites-listes { display: grid; gap: 4px 24px; }
+.visites-note { margin-top: 16px; }
+.visites-note a { color: var(--bleu); font-weight: 600; }
 
 /* Graphe en barres : une seule série → une seule couleur, grille discrète, info-bulle au survol */
 .graphe { display: grid; grid-template-columns: auto 1fr; gap: 8px; height: 200px; margin-top: 6px; }
@@ -1094,6 +1103,7 @@ p { margin: 0 0 1em; }
   .ligne-produit { grid-template-columns: minmax(220px, 1.2fr) minmax(0, 3fr) auto; align-items: center; gap: 18px; }
   .ligne-produit-actions { flex-direction: column; align-items: stretch; gap: 8px; }
   .admin-duo { grid-template-columns: 1.6fr 1fr; }
+  .visites-listes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .graphe { height: 240px; }
   .admin-onglets { margin: 26px 0 22px; padding: 0; }
   .filtres-admin { flex: none; margin: 0; padding: 0; overflow: visible; flex-wrap: nowrap; }

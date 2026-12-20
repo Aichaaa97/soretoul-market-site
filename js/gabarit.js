@@ -100,7 +100,7 @@ const PAGES_MENU = [
             <label><input type="radio" name="paiement" value="Wave">Wave</label>
             <label><input type="radio" name="paiement" value="Orange Money">Orange Money</label>
           </fieldset>
-          <p id="note-regions" class="note" hidden>${icone("info")}Pour les régions, le paiement se fait avant l'envoi. Les frais de transport te seront confirmés sur WhatsApp.</p>
+          <p id="note-regions" class="note" hidden>${icone("info")}Pour les régions, on amène ton colis jusqu'à la voiture qui part dans ta ville : tu paies avant qu'on le remette au chauffeur. Les frais de transport te seront confirmés sur WhatsApp.</p>
           <label>Note (facultatif)<input name="note" placeholder="Ex : livrer après 18h"></label>
           <dl class="totaux">
             <div><dt>Articles</dt><dd id="total-articles">0 F</dd></div>
@@ -126,11 +126,18 @@ const PAGES_MENU = [
           <a data-lien="tiktok" target="_blank" rel="noopener" aria-label="TikTok">${icone("tiktok")}</a>
           <a data-lien="instagram" target="_blank" rel="noopener" aria-label="Instagram">${icone("instagram")}</a>
           <a data-lien="whatsapp" target="_blank" rel="noopener" aria-label="WhatsApp">${icone("whatsapp")}</a>
+          <a data-lien="mail" aria-label="Nous écrire par mail">${icone("mail")}</a>
         </div>
       </div>
       <div><h3>Navigation</h3><ul>${PAGES_MENU.map(function (p) { return '<li><a href="' + p.lien + '">' + p.nom + "</a></li>"; }).join("")}</ul></div>
+      <div><h3>Aide</h3><ul>
+        <li><a href="contact#echanges">Échanges et retours</a></li>
+        <li><a href="contact#livraison">Livraison et paiement</a></li>
+        <li><a href="contact#faq">Questions fréquentes</a></li>
+        <li><a href="guides">Comment utiliser mon produit</a></li></ul></div>
       <div><h3>Contact</h3><ul class="pied-contact">
         <li>${icone("telephone")}<a data-lien="telephone"><span data-texte="telephone"></span></a></li>
+        <li>${icone("mail")}<a data-lien="mail"><span data-texte="email"></span></a></li>
         <li>${icone("lieu")}<span data-texte="adresse"></span></li>
         <li>${icone("horloge")}<span data-texte="horaires"></span></li></ul></div>
     </div>
@@ -179,6 +186,19 @@ const PAGES_MENU = [
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { basculer(false); ouvrirRecherche(false); } });
 })();
 
+/* ---------- Lien vers une question de la FAQ (ex. contact#echanges) : on l'ouvre ---------- */
+(function () {
+  function ouvrir() {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const el = id && document.getElementById(id);
+    if (!el) return;
+    if (el.tagName === "DETAILS") el.open = true;
+    el.scrollIntoView({ block: "start" });
+  }
+  window.addEventListener("hashchange", ouvrir);
+  if (location.hash) window.addEventListener("load", ouvrir);
+})();
+
 /* ---------- Compteur de visites (Cloudflare Web Analytics) ----------
    Seulement si le jeton est rempli dans js/config.js, et seulement sur le
    vrai site (pas en test sur l'ordinateur). Aucun cookie. */
@@ -190,6 +210,51 @@ const PAGES_MENU = [
   s.src = "https://static.cloudflareinsights.com/beacon.min.js";
   s.setAttribute("data-cf-beacon", JSON.stringify({ token: CLOUDFLARE_ANALYTICS_JETON }));
   document.head.appendChild(s);
+})();
+
+/* ---------- Compteur de visites de l'Admin (base Supabase) ----------
+   Une ligne par page ouverte : un code au hasard gardé sur le téléphone
+   (pour compter les personnes), la page, le produit regardé, et d'où vient
+   le visiteur. Aucun nom, aucun numéro. Pas compté : le téléphone qui a
+   ouvert l'Admin ou l'Espace livreur, et les tests sur l'ordinateur. */
+(function () {
+  if (typeof Base === "undefined" || !Base.active) return;
+  if (!/^https:$/.test(location.protocol) || /^(localhost|127\.)/.test(location.hostname)) return;
+  try {
+    if (localStorage.getItem("soretoul_pas_compter")) return;
+    let visiteur = localStorage.getItem("soretoul_visiteur");
+    if (!visiteur || !/^[a-z0-9]{8,40}$/.test(visiteur)) {
+      visiteur = (Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 20);
+      localStorage.setItem("soretoul_visiteur", visiteur);
+    }
+    // D'où vient-il ? Retenu pour toute la visite (les pages suivantes viennent du site lui-même)
+    let source = sessionStorage.getItem("soretoul_source");
+    if (!source) {
+      const utm = new URLSearchParams(location.search).get("utm_source") || "";
+      let hote = "";
+      try { hote = document.referrer ? new URL(document.referrer).hostname : ""; } catch (e) { hote = ""; }
+      if (hote === location.hostname) hote = "";
+      const t = (utm + " " + hote).toLowerCase();
+      source = /google/.test(t) ? "Google" : /instagram/.test(t) ? "Instagram" : /facebook|fb\.|^fb/.test(t) ? "Facebook"
+        : /tiktok/.test(t) ? "TikTok" : /whatsapp|wa\.me/.test(t) ? "WhatsApp" : /youtube|youtu\.be/.test(t) ? "YouTube"
+        : /snapchat/.test(t) ? "Snapchat" : /bing/.test(t) ? "Bing"
+        : (utm || hote.replace(/^www\./, "")).slice(0, 30) || "Direct / WhatsApp";
+      sessionStorage.setItem("soretoul_source", source);
+    }
+    const page = document.querySelector(".page-introuvable") ? "404"
+      : (location.pathname.split("/").pop() || "accueil").replace(/\.html$/, "").replace(/^index$/, "accueil");
+    const produit = page === "produit" ? new URLSearchParams(location.search).get("p") : null;
+    fetch(SUPABASE_URL + "/rest/v1/rpc/noter_visite", {
+      method: "POST",
+      keepalive: true,
+      headers: {
+        apikey: SUPABASE_CLE_ANON,
+        Authorization: "Bearer " + (Base.jetonClient() || SUPABASE_CLE_ANON),
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ p_visiteur: visiteur, p_page: page, p_produit: produit, p_source: source })
+    }).catch(function () { /* pas grave */ });
+  } catch (e) { /* navigation privée : pas grave */ }
 })();
 
 /* ---------- Appli sur l'écran d'accueil (voir sw.js) ---------- */

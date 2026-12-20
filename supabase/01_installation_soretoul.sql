@@ -1576,3 +1576,96 @@ begin
 end $$;
 revoke execute on function public.demander_alerte_stock(text, text, text) from public;
 grant  execute on function public.demander_alerte_stock(text, text, text) to anon, authenticated;
+
+-- =====================================================================
+--  COMPTEUR DE VISITES (affiché dans l'Admin, Tableau de bord).
+--  Chaque page de la boutique ouverte = une ligne. Aucun nom, aucun
+--  numéro : seulement un code au hasard rangé sur le téléphone du
+--  visiteur (pour compter les personnes, pas les pages), la page vue,
+--  le produit regardé et d'où il vient (Google, Instagram…).
+--  Tes visites (admin) et celles des livreurs ne sont pas comptées.
+--  Les visites de plus de 13 mois sont effacées toutes seules.
+-- =====================================================================
+create table if not exists public.visites (
+  id         bigint generated always as identity primary key,
+  visiteur   text not null check (visiteur ~ '^[a-z0-9]{8,40}$'),
+  page       text not null check (char_length(page) <= 40),
+  produit    text check (produit is null or char_length(produit) <= 80),
+  source     text check (source is null or char_length(source) <= 30),
+  created_at timestamptz not null default now()
+);
+create index if not exists visites_date_idx on public.visites (created_at);
+create index if not exists visites_visiteur_idx on public.visites (visiteur, created_at);
+alter table public.visites enable row level security;
+revoke all on public.visites from anon, authenticated;
+grant select on public.visites to authenticated;
+drop policy if exists "visites : admin seulement" on public.visites;
+create policy "visites : admin seulement" on public.visites
+  for select to authenticated using ((select public.is_admin()));
+
+-- Le site appelle cette fonction à chaque page (même sans compte)
+create or replace function public.noter_visite(p_visiteur text, p_page text, p_produit text default null, p_source text default null)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_vis  text := lower(left(coalesce(p_visiteur, ''), 40));
+  v_page text := lower(left(regexp_replace(coalesce(p_page, ''), '[^a-zA-Z0-9_-]', '', 'g'), 40));
+  v_prod text := nullif(left(regexp_replace(coalesce(p_produit, ''), '[^a-zA-Z0-9_-]', '', 'g'), 80), '');
+  v_src  text := nullif(left(trim(coalesce(p_source, '')), 30), '');
+begin
+  if v_vis !~ '^[a-z0-9]{8,40}$' then return; end if;
+  if public.is_admin() or public.is_livreur() then return; end if;
+  if v_page = '' then v_page := 'accueil'; end if;
+  if v_page <> 'produit' then v_prod := null; end if;
+  -- Anti-abus : 300 pages par visiteur et par jour, 5 000 par heure en tout
+  if (select count(*) from public.visites
+       where visiteur = v_vis and created_at > now() - interval '1 day') >= 300
+     or (select count(*) from public.visites
+          where created_at > now() - interval '1 hour') >= 5000 then
+    return;
+  end if;
+  insert into public.visites (visiteur, page, produit, source) values (v_vis, v_page, v_prod, v_src);
+  -- Ménage de temps en temps
+  if random() < 0.01 then
+    delete from public.visites where created_at < now() - interval '13 months';
+  end if;
+end $$;
+revoke execute on function public.noter_visite(text, text, text, text) from public;
+grant  execute on function public.noter_visite(text, text, text, text) to anon, authenticated;
+
+-- Les chiffres pour l'Admin
+create or replace function public.stats_visites()
+returns json language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_auj timestamptz := date_trunc('day', now() at time zone 'Africa/Dakar') at time zone 'Africa/Dakar';
+begin
+  if not public.is_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  return json_build_object(
+    'aujourdhui', (select count(distinct visiteur) from public.visites where created_at >= v_auj),
+    'pages_aujourdhui', (select count(*) from public.visites where created_at >= v_auj),
+    'semaine', (select count(distinct visiteur) from public.visites where created_at >= v_auj - interval '6 days'),
+    'mois', (select count(distinct visiteur) from public.visites where created_at >= v_auj - interval '29 days'),
+    'pages_mois', (select count(*) from public.visites where created_at >= v_auj - interval '29 days'),
+    'par_jour', (select coalesce(json_agg(json_build_object('jour', j.jour, 'visiteurs', j.n) order by j.jour), '[]'::json)
+      from (select g::date as jour,
+                   (select count(distinct visiteur) from public.visites
+                     where created_at >= g at time zone 'Africa/Dakar'
+                       and created_at <  (g + interval '1 day') at time zone 'Africa/Dakar') as n
+              from generate_series((now() at time zone 'Africa/Dakar')::date - 13,
+                                   (now() at time zone 'Africa/Dakar')::date, interval '1 day') g) j),
+    'pages', (select coalesce(json_agg(json_build_object('nom', t.page, 'vues', t.n) order by t.n desc), '[]'::json)
+      from (select page, count(*) as n from public.visites
+             where created_at >= v_auj - interval '29 days' group by page order by n desc limit 8) t),
+    'produits', (select coalesce(json_agg(json_build_object('nom', p.nom, 'vues', t.n) order by t.n desc), '[]'::json)
+      from (select produit, count(*) as n from public.visites
+             where created_at >= v_auj - interval '29 days' and produit is not null
+             group by produit order by n desc limit 20) t
+      join public.produits p on p.slug = t.produit),
+    'sources', (select coalesce(json_agg(json_build_object('nom', t.source, 'visiteurs', t.n) order by t.n desc), '[]'::json)
+      from (select coalesce(source, 'Direct / WhatsApp') as source, count(distinct visiteur) as n from public.visites
+             where created_at >= v_auj - interval '29 days' group by 1 order by n desc limit 8) t)
+  );
+end $$;
+revoke execute on function public.stats_visites() from public, anon;
+grant  execute on function public.stats_visites() to authenticated;
