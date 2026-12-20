@@ -22,7 +22,7 @@ const PAGE_HORS_LIGNE = `<!DOCTYPE html>
 </style></head>
 <body><div class="boite">
   <h1>Pas de connexion internet</h1>
-  <p>Vérifie ton réseau ou tes données mobiles, puis réessaie. Ton panier est bien gardé.</p>
+  <p>Vérifiez votre réseau ou vos données mobiles, puis réessayez. Votre panier est bien gardé.</p>
   <button type="button" onclick="location.reload()">Réessayer</button>
 </div></body></html>`;
 

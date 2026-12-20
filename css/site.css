@@ -661,6 +661,10 @@ p { margin: 0 0 1em; }
 .form-contact textarea { resize: vertical; }
 .form-contact :is(input, select, textarea):focus { outline: none; border-color: var(--bleu); background: var(--blanc); }
 .erreur-form { color: #C62828; font-size: .85rem; font-weight: 600; margin: 0 0 10px; }
+/* Champs obligatoires : petite étoile rouge */
+.obligatoire { color: #C62828; font-weight: 700; margin-left: 3px; }
+.legende-obligatoire { margin: 0 0 10px; font-size: .8rem; color: var(--gris-texte); }
+.legende-obligatoire .obligatoire { margin: 0 2px 0 0; }
 .faq details { border-bottom: 1px solid var(--gris-bordure); }
 .faq summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; font-weight: 600; cursor: pointer; color: var(--texte); }
 .faq summary::-webkit-details-marker { display: none; }

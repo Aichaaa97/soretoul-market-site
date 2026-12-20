@@ -118,7 +118,7 @@ const Panier = (function () {
     elSt.textContent = formaterPrix(st);
     const elLiv = document.getElementById("total-livraison");
     const elTot = document.getElementById("total-general");
-    if (!zone) { elLiv.textContent = "Choisis ta zone"; elTot.textContent = formaterPrix(st); }
+    if (!zone) { elLiv.textContent = "Choisissez votre zone"; elTot.textContent = formaterPrix(st); }
     else if (zone.frais === null) { elLiv.textContent = "À confirmer"; elTot.textContent = formaterPrix(st) + " + transport"; }
     else { elLiv.textContent = formaterPrix(zone.frais); elTot.textContent = formaterPrix(st + zone.frais); }
 
@@ -200,28 +200,28 @@ const Panier = (function () {
     const champ = f.localisation;
     if (!champ) return;
     const lien = lienLocalisation(champ.value);
-    champ.setCustomValidity(lien === null ? "Colle un lien de carte (il commence par https://), ou laisse vide." : "");
+    champ.setCustomValidity(lien === null ? "Collez un lien de carte (il commence par https://), ou laissez vide." : "");
   }
   function utiliserMaPosition(bouton) {
     const f = bouton.form;
     if (!navigator.geolocation) {
-      aideLocalisation(f, "Ton téléphone ne permet pas ça : colle plutôt ton lien Google Maps.");
+      aideLocalisation(f, "Votre téléphone ne permet pas ça : collez plutôt votre lien Google Maps.");
       return;
     }
     const texte = bouton.innerHTML;
     bouton.disabled = true;
-    bouton.textContent = "Recherche de ta position…";
+    bouton.textContent = "Recherche de votre position…";
     navigator.geolocation.getCurrentPosition(function (pos) {
       const lat = pos.coords.latitude.toFixed(6), lng = pos.coords.longitude.toFixed(6);
       f.localisation.value = "https://maps.google.com/?q=" + lat + "," + lng;
       verifierLocalisation(f);
-      aideLocalisation(f, "✓ Position ajoutée. Vérifie que tu es bien à l'adresse de livraison.", true);
+      aideLocalisation(f, "✓ Position ajoutée. Vérifiez que vous êtes bien à l'adresse de livraison.", true);
       bouton.disabled = false;
       bouton.innerHTML = texte;
     }, function (err) {
       aideLocalisation(f, err.code === 1
-        ? "Position refusée. Autorise la localisation dans ton navigateur, ou colle ton lien Google Maps."
-        : "Position introuvable pour l'instant. Réessaie, ou colle ton lien Google Maps.");
+        ? "Position refusée. Autorisez la localisation dans votre navigateur, ou collez votre lien Google Maps."
+        : "Position introuvable pour l'instant. Réessayez, ou collez votre lien Google Maps.");
       bouton.disabled = false;
       bouton.innerHTML = texte;
     }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
@@ -247,7 +247,7 @@ const Panier = (function () {
     if (typeof Base !== "undefined" && Base.active) {
       const texteBouton = bouton.innerHTML;
       bouton.disabled = true;
-      bouton.textContent = "Envoi de ta commande…";
+      bouton.textContent = "Envoi de votre commande…";
       try {
         const res = await Base.passerCommande({
           nom: (f.prenom.value.trim() + " " + f.nom.value.trim()).trim(),
@@ -324,7 +324,7 @@ const Panier = (function () {
   function remplirZones() {
     const select = document.getElementById("cmd-zone");
     const choisie = select.value;
-    select.innerHTML = '<option value="" disabled' + (choisie ? "" : " selected") + '>Choisis ta zone…</option>' +
+    select.innerHTML = '<option value="" disabled' + (choisie ? "" : " selected") + '>Choisissez votre zone…</option>' +
       ZONES_LIVRAISON.map(function (z) {
         return '<option value="' + z.id + '"' + (z.id === choisie ? " selected" : "") + ">" + echapper(z.nom) + " — " + (z.frais === null ? "à confirmer" : formaterPrix(z.frais)) + "</option>";
       }).join("");
@@ -359,7 +359,7 @@ const Panier = (function () {
       if (posBouton) posBouton.addEventListener("click", function () { utiliserMaPosition(posBouton); });
       if (form.localisation) form.localisation.addEventListener("input", function () {
         verifierLocalisation(form);
-        aideLocalisation(form, "Le livreur te trouvera plus vite.");
+        aideLocalisation(form, "Le livreur vous trouvera plus vite.");
       });
     }
     majCompteur();

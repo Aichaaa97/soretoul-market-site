@@ -23,14 +23,14 @@ const GUIDES = [
     video: "",
     intro: "Le jet d'eau nettoie entre les dents et sous les gencives, là où la brosse ne passe pas.",
     etapes: [
-      "Avant la première utilisation, charge-le complètement avec le câble USB.",
-      "Remplis le réservoir d'eau tiède (jamais chaude). Tu peux ajouter un peu de bain de bouche. Referme bien.",
-      "Clipse un embout. Chaque personne de la famille garde son propre embout (il y en a 4).",
-      "Penche-toi au-dessus du lavabo et mets l'embout dans ta bouche AVANT d'allumer. Garde les lèvres entrouvertes pour que l'eau s'écoule.",
-      "Commence par le mode le plus doux. Passe le jet le long des gencives, dent par dent.",
-      "1 à 2 minutes suffisent, une fois par jour (le soir, c'est l'idéal). Éteins avant de sortir l'embout de ta bouche."
+      "Avant la première utilisation, chargez-le complètement avec le câble USB.",
+      "Remplissez le réservoir d'eau tiède (jamais chaude). Vous pouvez ajouter un peu de bain de bouche. Refermez bien.",
+      "Clipsez un embout. Chaque personne de la famille garde son propre embout (il y en a 4).",
+      "Penchez-vous au-dessus du lavabo et mettez l'embout dans votre bouche AVANT d'allumer. Gardez les lèvres entrouvertes pour que l'eau s'écoule.",
+      "Commencez par le mode le plus doux. Passez le jet le long des gencives, dent par dent.",
+      "1 à 2 minutes suffisent, une fois par jour (le soir, c'est l'idéal). Éteignez avant de sortir l'embout de votre bouche."
     ],
-    astuce: "Après chaque utilisation, vide le réservoir et laisse-le sécher ouvert.",
+    astuce: "Après chaque utilisation, videz le réservoir et laissez-le sécher ouvert.",
     attention: ""
   },
   {
@@ -39,45 +39,45 @@ const GUIDES = [
     video: "",
     intro: "Un brossage plus efficace qu'une brosse manuelle, sans forcer.",
     etapes: [
-      "Avant la première utilisation, charge-la complètement.",
-      "Fixe une tête de brosse, mouille-la et mets un peu de dentifrice (la taille d'un petit pois).",
-      "Pose la brosse sur tes dents AVANT de l'allumer, pour éviter les éclaboussures.",
-      "Choisis ton mode. Incline la brosse légèrement vers la gencive et laisse-la travailler : inutile de frotter fort.",
-      "Brosse 2 minutes. La brosse fait une petite pause toutes les 30 secondes : c'est le signal pour passer à une autre partie de la bouche.",
-      "Éteins, rince la tête sous l'eau et laisse sécher debout."
+      "Avant la première utilisation, chargez-la complètement.",
+      "Fixez une tête de brosse, mouillez-la et mettez un peu de dentifrice (la taille d'un petit pois).",
+      "Posez la brosse sur vos dents AVANT de l'allumer, pour éviter les éclaboussures.",
+      "Choisissez votre mode. Inclinez la brosse légèrement vers la gencive et laissez-la travailler : inutile de frotter fort.",
+      "Brossez 2 minutes. La brosse fait une petite pause toutes les 30 secondes : c'est le signal pour passer à une autre partie de la bouche.",
+      "Éteignez, rincez la tête sous l'eau et laissez sécher debout."
     ],
-    astuce: "Change la tête de brosse tous les 3 mois (4 têtes de rechange sont fournies).",
+    astuce: "Changez la tête de brosse tous les 3 mois (4 têtes de rechange sont fournies).",
     attention: ""
   },
   {
     slug: "gratte-langue",
     nom: "Gratte-langue 3 en 1",
     video: "",
-    intro: "Enlève les dépôts sur la langue, première cause de mauvaise haleine. Tu as 3 formes : choisis celle qui te convient.",
+    intro: "Enlève les dépôts sur la langue, première cause de mauvaise haleine. Vous avez 3 formes : choisissez celle qui vous convient.",
     etapes: [
-      "Le matin, avant de te brosser les dents, rince le gratte-langue à l'eau.",
-      "Tire la langue et pose le gratte-langue le plus loin possible, sans aller jusqu'au haut-le-cœur.",
-      "Appuie doucement et tire vers l'avant, jusqu'au bout de la langue.",
-      "Rince le gratte-langue et recommence 3 à 5 fois, sur toute la langue.",
-      "Rince ta bouche, puis brosse tes dents comme d'habitude."
+      "Le matin, avant de vous brosser les dents, rincez le gratte-langue à l'eau.",
+      "Tirez la langue et posez le gratte-langue le plus loin possible, sans aller jusqu'au haut-le-cœur.",
+      "Appuyez doucement et tirez vers l'avant, jusqu'au bout de la langue.",
+      "Rincez le gratte-langue et recommencez 3 à 5 fois, sur toute la langue.",
+      "Rincez votre bouche, puis brossez vos dents comme d'habitude."
     ],
-    astuce: "Lave-le à l'eau et au savon, sèche-le et range-le dans son étui. L'acier inoxydable ne rouille pas.",
+    astuce: "Lavez-le à l'eau et au savon, séchez-le et rangez-le dans son étui. L'acier inoxydable ne rouille pas.",
     attention: ""
   },
   {
     slug: "sterilisateur",
     nom: "Stérilisateur",
     video: "",
-    intro: "Désinfecte tes brosses à dents avec la lumière UV et distribue le dentifrice proprement.",
+    intro: "Désinfecte vos brosses à dents avec la lumière UV et distribue le dentifrice proprement.",
     etapes: [
-      "Choisis un mur propre et sec près du lavabo. Nettoie l'endroit, colle l'adhésif et appuie fort 30 secondes.",
-      "Attends quelques heures que la colle prenne avant d'accrocher l'appareil.",
-      "Charge-le avec le câble USB (le petit panneau solaire l'aide aussi à se recharger).",
-      "Place les brosses dans les emplacements et referme le capot : la désinfection UV se lance.",
-      "Pour le dentifrice : installe le tube dans son support, puis appuie ta brosse contre le distributeur."
+      "Choisissez un mur propre et sec près du lavabo. Nettoyez l'endroit, collez l'adhésif et appuyez fort 30 secondes.",
+      "Attendez quelques heures que la colle prenne avant d'accrocher l'appareil.",
+      "Chargez-le avec le câble USB (le petit panneau solaire l'aide aussi à se recharger).",
+      "Placez les brosses dans les emplacements et refermez le capot : la désinfection UV se lance.",
+      "Pour le dentifrice : installez le tube dans son support, puis appuyez votre brosse contre le distributeur."
     ],
-    astuce: "Essuie l'intérieur avec un chiffon sec une fois par semaine.",
-    attention: "Ne regarde pas directement la lumière UV."
+    astuce: "Essuyez l'intérieur avec un chiffon sec une fois par semaine.",
+    attention: "Ne regardez pas directement la lumière UV."
   },
   {
     slug: "sticks",
@@ -85,10 +85,10 @@ const GUIDES = [
     video: "",
     intro: "Offerts dans tous les packs : une haleine fraîche, même en déplacement.",
     etapes: [
-      "Ouvre le stick en déchirant le haut.",
-      "Verse tout le contenu dans ta bouche.",
-      "Fais-le circuler dans toute la bouche pendant environ 30 secondes.",
-      "Recrache. N'avale pas."
+      "Ouvrez le stick en déchirant le haut.",
+      "Versez tout le contenu dans votre bouche.",
+      "Faites-le circuler dans toute la bouche pendant environ 30 secondes.",
+      "Recrachez. N'avalez pas."
     ],
     astuce: "Après la brosse et le gratte-langue, c'est la touche finale pour une haleine fraîche toute la journée.",
     attention: "Ne convient pas aux jeunes enfants."
@@ -99,27 +99,27 @@ const GUIDES = [
     video: "",
     intro: "Chaleur + massage pour soulager le genou, l'épaule ou le coude.",
     etapes: [
-      "Avant la première utilisation, charge-le complètement.",
-      "Place-le sur le genou, l'épaule ou le coude et ferme les scratchs. Il doit bien tenir, sans trop serrer.",
-      "Allume-le, puis choisis le niveau de chaleur et le mode de massage.",
-      "Commence par le niveau le plus bas, puis augmente si tu veux.",
+      "Avant la première utilisation, chargez-le complètement.",
+      "Placez-le sur le genou, l'épaule ou le coude et fermez les scratchs. Il doit bien tenir, sans trop serrer.",
+      "Allumez-le, puis choisissez le niveau de chaleur et le mode de massage.",
+      "Commencez par le niveau le plus bas, puis augmentez si vous voulez.",
       "Une séance d'environ 15 minutes suffit, 1 à 2 fois par jour."
     ],
-    astuce: "Ne le mets pas dans l'eau. Nettoie le tissu avec un chiffon légèrement humide.",
-    attention: "Ne dors pas avec et ne le pose pas sur une plaie. Femme enceinte, pacemaker ou problème de santé : demande d'abord l'avis d'un médecin."
+    astuce: "Ne le mettez pas dans l'eau. Nettoyez le tissu avec un chiffon légèrement humide.",
+    attention: "Ne dormez pas avec et ne le posez pas sur une plaie. Femme enceinte, pacemaker ou problème de santé : demandez d'abord l'avis d'un médecin."
   },
   {
     slug: "lampe-led",
     nom: "Lampe LED projecteur",
     video: "",
-    intro: "Transforme ta chambre en ciel d'aurore boréale, pour une ambiance douce.",
+    intro: "Transforme votre chambre en ciel d'aurore boréale, pour une ambiance douce.",
     etapes: [
-      "Branche le câble USB sur un adaptateur secteur ou un ordinateur.",
-      "Pose la lampe sur une table, orientée vers le plafond.",
-      "Éteins la lumière de la pièce : plus il fait sombre, plus l'effet est beau.",
-      "Appuie sur les boutons pour changer les couleurs, les effets et la rotation."
+      "Branchez le câble USB sur un adaptateur secteur ou un ordinateur.",
+      "Posez la lampe sur une table, orientée vers le plafond.",
+      "Éteignez la lumière de la pièce : plus il fait sombre, plus l'effet est beau.",
+      "Appuyez sur les boutons pour changer les couleurs, les effets et la rotation."
     ],
-    astuce: "Dépoussière-la avec un chiffon sec, lampe débranchée.",
-    attention: "Garde-la loin de l'eau."
+    astuce: "Dépoussiérez-la avec un chiffon sec, lampe débranchée.",
+    attention: "Gardez-la loin de l'eau."
   }
 ];

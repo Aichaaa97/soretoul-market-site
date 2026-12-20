@@ -68,9 +68,9 @@ const PAGES_MENU = [
     </div>
     <div class="tiroir-corps">
       <div id="panier-vide" class="panier-vide">
-        ${icone("panier")}<p>Ton panier est vide.</p>
+        ${icone("panier")}<p>Votre panier est vide.</p>
         <div id="panier-envoye" class="panier-envoye" hidden>
-          <p>${icone("coche")}<span><b>Ta commande a été préparée dans WhatsApp.</b> Tu ne l'as pas encore envoyée&nbsp;? Tu peux remettre ton panier.</span></p>
+          <p>${icone("coche")}<span><b>Votre commande a été préparée dans WhatsApp.</b> Vous ne l'avez pas encore envoyée&nbsp;? Vous pouvez remettre votre panier.</span></p>
           <button class="btn btn-contour" type="button" data-remettre-panier>Remettre mon panier</button>
         </div>
         <a class="btn btn-principal" href="boutique">Voir les produits</a>
@@ -78,29 +78,30 @@ const PAGES_MENU = [
       <ul id="panier-liste" class="panier-liste"></ul>
       <form id="form-commande" class="form-commande" novalidate>
         <div id="panier-commande">
-          <h3>Tes informations de livraison</h3>
+          <h3>Vos informations de livraison</h3>
+          <p class="legende-obligatoire"><span class="obligatoire" aria-hidden="true">*</span> Champ obligatoire</p>
           <div class="champs-duo">
-            <label>Prénom<input name="prenom" required autocomplete="given-name"></label>
-            <label>Nom<input name="nom" required autocomplete="family-name"></label>
+            <label>Prénom<span class="obligatoire" aria-hidden="true">*</span><input name="prenom" required autocomplete="given-name"></label>
+            <label>Nom<span class="obligatoire" aria-hidden="true">*</span><input name="nom" required autocomplete="family-name"></label>
           </div>
-          <label>Téléphone<input name="telephone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="77 123 45 67"></label>
+          <label>Téléphone<span class="obligatoire" aria-hidden="true">*</span><input name="telephone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="77 123 45 67"></label>
           <label>E-mail (facultatif)<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="ex : awa@gmail.com"></label>
           <label class="case-promos"><input type="checkbox" name="promos">Je veux recevoir les promos et nouveautés de SORETOUL MARKET</label>
-          <label>Adresse de livraison<input name="adresse" required autocomplete="street-address" placeholder="Quartier, rue, point de repère"></label>
+          <label>Adresse de livraison<span class="obligatoire" aria-hidden="true">*</span><input name="adresse" required autocomplete="street-address" placeholder="Quartier, rue, point de repère"></label>
           <div class="champ-localisation">
             <label for="cmd-localisation">Ma localisation (facultatif)</label>
             <button class="btn btn-contour btn-position" type="button" data-ma-position>${icone("lieu")}Utiliser ma position</button>
-            <input id="cmd-localisation" name="localisation" type="text" inputmode="url" maxlength="600" autocomplete="off" placeholder="ou colle ici ton lien Google Maps">
-            <p class="aide-localisation" data-aide-localisation>Le livreur te trouvera plus vite.</p>
+            <input id="cmd-localisation" name="localisation" type="text" inputmode="url" maxlength="600" autocomplete="off" placeholder="ou collez ici votre lien Google Maps">
+            <p class="aide-localisation" data-aide-localisation>Le livreur vous trouvera plus vite.</p>
           </div>
-          <label>Zone de livraison<select id="cmd-zone" name="zone" required></select></label>
+          <label>Zone de livraison<span class="obligatoire" aria-hidden="true">*</span><select id="cmd-zone" name="zone" required></select></label>
           <fieldset class="paiements">
-            <legend>Paiement</legend>
+            <legend>Paiement<span class="obligatoire" aria-hidden="true">*</span></legend>
             <label><input type="radio" name="paiement" value="Paiement à la livraison" checked>À la livraison</label>
             <label><input type="radio" name="paiement" value="Wave">Wave</label>
             <label><input type="radio" name="paiement" value="Orange Money">Orange Money</label>
           </fieldset>
-          <p id="note-regions" class="note" hidden>${icone("info")}Pour les régions, on amène ton colis jusqu'à la voiture qui part dans ta ville : tu paies avant qu'on le remette au chauffeur. Les frais de transport te seront confirmés sur WhatsApp.</p>
+          <p id="note-regions" class="note" hidden>${icone("info")}Pour les régions, on amène votre colis jusqu'à la voiture qui part dans votre ville : vous payez avant qu'on le remette au chauffeur. Les frais de transport vous seront confirmés sur WhatsApp.</p>
           <label>Note (facultatif)<input name="note" placeholder="Ex : livrer après 18h"></label>
           <dl class="totaux">
             <div><dt>Articles</dt><dd id="total-articles">0 F</dd></div>
@@ -109,7 +110,7 @@ const PAGES_MENU = [
           </dl>
           <p id="erreur-commande" class="erreur-form" role="alert" hidden></p>
           <button class="btn btn-whatsapp btn-large" type="submit">${icone("whatsapp")}Commander sur WhatsApp</button>
-          <p class="aide-commande">Ton message sera prêt dans WhatsApp, tu n'as plus qu'à l'envoyer.</p>
+          <p class="aide-commande">Votre message sera prêt dans WhatsApp, vous n'avez plus qu'à l'envoyer.</p>
         </div>
       </form>
     </div>
@@ -121,7 +122,7 @@ const PAGES_MENU = [
     <div class="conteneur pied-grille">
       <div>
         <a class="marque marque-blanche" href="./"><img src="images/logo-icone-blanc.png" alt="" width="52" height="44"><span>SORETOUL<small>MARKET</small></span></a>
-        <p class="pied-texte">L'hygiène dentaire moderne, livrée chez toi partout au Sénégal.</p>
+        <p class="pied-texte">L'hygiène dentaire moderne, livrée chez vous partout au Sénégal.</p>
         <div class="reseaux">
           <a data-lien="tiktok" target="_blank" rel="noopener" aria-label="TikTok">${icone("tiktok")}</a>
           <a data-lien="instagram" target="_blank" rel="noopener" aria-label="Instagram">${icone("instagram")}</a>

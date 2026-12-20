@@ -37,8 +37,8 @@
   }
   function messageClient(c) {
     const prenom = (c.nom_client || "").split(" ")[0];
-    return "Bonjour " + prenom + ", je suis le livreur de SORETOUL MARKET 🛵 Je suis en route avec ta commande " + c.numero +
-      ". Je t'appelle dès que j'arrive." + (c.mode_paiement === "LIVRAISON" ? " Montant à prévoir : " + formaterPrix(aEncaisser(c)) + (c.frais_livraison === null ? " + transport" : "") + "." : "");
+    return "Bonjour " + prenom + ", je suis le livreur de SORETOUL MARKET 🛵 Je suis en route avec votre commande " + c.numero +
+      ". Je vous appelle dès que j'arrive." + (c.mode_paiement === "LIVRAISON" ? " Montant à prévoir : " + formaterPrix(aEncaisser(c)) + (c.frais_livraison === null ? " + transport" : "") + "." : "");
   }
   function erreur(e) {
     const m = e && e.message ? e.message : String(e);

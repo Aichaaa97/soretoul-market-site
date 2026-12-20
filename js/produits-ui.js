@@ -77,7 +77,7 @@ const Previens = (function () {
         '<h2 id="titre-previens">Préviens-moi quand c\'est revenu</h2>' +
         '<p class="admin-aide" data-previens-produit></p>' +
         '<label>Prénom (facultatif)<input name="prenom" autocomplete="given-name" maxlength="60"></label>' +
-        '<label>Ton numéro WhatsApp<input name="telephone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="77 123 45 67"></label>' +
+        '<label>Votre numéro WhatsApp<input name="telephone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="77 123 45 67"></label>' +
         '<p class="erreur-form" data-previens-erreur role="alert" hidden></p>' +
         '<button class="btn btn-principal btn-large" type="submit">' + icone("coche") + "Me prévenir</button>" +
         '<button class="btn btn-contour fenetre-export-fermer" type="button" data-previens-fermer>Fermer</button>' +
@@ -102,7 +102,7 @@ const Previens = (function () {
       if (infos.telephone) f.telephone.value = infos.telephone;
     } catch (e) { /* rien */ }
     fenetre.querySelector("[data-previens-produit]").textContent =
-      "« " + p.nom + " » est épuisé pour le moment. Laisse ton numéro : on t'écrit sur WhatsApp dès qu'il revient.";
+      "« " + p.nom + " » est épuisé pour le moment. Laissez votre numéro : on vous écrit sur WhatsApp dès qu'il revient.";
     fenetre.querySelector("[data-previens-erreur]").hidden = true;
     fenetre.hidden = false;
     setTimeout(function () { (f.telephone.value ? f.querySelector('[type="submit"]') : f.telephone).focus(); }, 50);
@@ -119,7 +119,7 @@ const Previens = (function () {
     erreur.hidden = true;
     const tel = f.telephone.value.replace(/[^0-9+]/g, "");
     if (!/^\+?[0-9]{8,15}$/.test(tel)) {
-      erreur.textContent = "Vérifie ton numéro (ex : 77 123 45 67).";
+      erreur.textContent = "Vérifiez votre numéro (ex : 77 123 45 67).";
       erreur.hidden = false;
       return;
     }
@@ -130,7 +130,7 @@ const Previens = (function () {
     try {
       await Base.demanderAlerte({ slug: p.slug, telephone: tel, nom: prenom });
       fermer();
-      if (typeof Panier !== "undefined") Panier.notifier("C'est noté ! On te prévient dès que c'est revenu.");
+      if (typeof Panier !== "undefined") Panier.notifier("C'est noté ! On vous prévient dès que c'est revenu.");
     } catch (err) {
       if (err.metier) { erreur.textContent = err.message; erreur.hidden = false; }
       else { fermer(); parWhatsApp(p, prenom); }   // base injoignable : WhatsApp

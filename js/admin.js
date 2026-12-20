@@ -481,8 +481,8 @@
 
   function messageClient(c) {
     const prenom = (c.nom_client || "").split(" ")[0];
-    return "Bonjour " + prenom + ", ici SORETOUL MARKET 😊 Merci pour ta commande " + c.numero +
-      " (" + formaterPrix(c.total) + "). Je te confirme la livraison : à quelle heure es-tu disponible ?";
+    return "Bonjour " + prenom + ", ici SORETOUL MARKET 😊 Merci pour votre commande " + c.numero +
+      " (" + formaterPrix(c.total) + "). Je vous confirme la livraison : à quelle heure êtes-vous disponible ?";
   }
 
   function dessinerCommandes() {
@@ -911,7 +911,7 @@
       const p = produitParId(a.produit_id);
       const nomP = p ? p.nom : "un produit";
       const dispo = p && (p.est_pack ? p.stock_disponible : p.stock_restant) > 0;
-      const msg = "Bonjour" + (a.nom ? " " + a.nom : "") + ", ici SORETOUL MARKET 😊 Bonne nouvelle : « " + nomP + " » est de retour ! Tu peux le commander sur le site ou en répondant à ce message.";
+      const msg = "Bonjour" + (a.nom ? " " + a.nom : "") + ", ici SORETOUL MARKET 😊 Bonne nouvelle : « " + nomP + " » est de retour ! Vous pouvez le commander sur le site ou en répondant à ce message.";
       return "<li><span><b>" + echapper(a.nom || "Cliente") + " · " + echapper(a.telephone) + "</b><small>Attend : " + echapper(nomP) +
           (dispo ? " · <b>de nouveau en stock</b>" : " · toujours épuisé") + " · depuis le " + dateCourte(a.created_at) + "</small></span>" +
         '<span class="alertes-stock-actions">' +

@@ -406,7 +406,7 @@ declare
   v_lignes jsonb := '[]'::jsonb;
 begin
   if p_articles is null or jsonb_typeof(p_articles) <> 'array' or jsonb_array_length(p_articles) = 0 then
-    raise exception 'Ton panier est vide.';
+    raise exception 'Votre panier est vide.';
   end if;
   if jsonb_array_length(p_articles) > 20 then
     raise exception 'Trop d''articles différents dans le panier.';
@@ -424,7 +424,7 @@ begin
 
     select * into v_prod from public.produits where slug = v_art.slug and actif;
     if not found then
-      raise exception 'Un produit du panier n''est plus disponible. Actualise la page.';
+      raise exception 'Un produit du panier n''est plus disponible. Actualisez la page.';
     end if;
 
     v_stock := public.stock_disponible(v_prod.id);
@@ -482,27 +482,27 @@ declare
 begin
   -- Vérifications de base
   if p_articles is null or jsonb_typeof(p_articles) <> 'array' or jsonb_array_length(p_articles) = 0 then
-    raise exception 'Ton panier est vide.';
+    raise exception 'Votre panier est vide.';
   end if;
   -- Numéro sénégalais à 9 chiffres saisi sans indicatif : on ajoute +221
   if v_tel ~ '^[0-9]{9}$' then
     v_tel := '+221' || v_tel;
   end if;
   if v_tel !~ '^\+?[0-9]{8,15}$' then
-    raise exception 'Vérifie ton numéro de téléphone.';
+    raise exception 'Vérifiez votre numéro de téléphone.';
   end if;
   if char_length(trim(coalesce(p_adresse, ''))) < 3 then
-    raise exception 'Indique ton adresse de livraison.';
+    raise exception 'Indiquez votre adresse de livraison.';
   end if;
   if p_mode_paiement not in ('LIVRAISON', 'WAVE', 'ORANGE_MONEY') then
     raise exception 'Mode de paiement inconnu.';
   end if;
   if v_loc is not null and (v_loc !~* '^https?://[^[:space:]]+$' or char_length(v_loc) > 500) then
-    raise exception 'Ta localisation doit être un lien de carte (il commence par https://).';
+    raise exception 'Votre localisation doit être un lien de carte (il commence par https://).';
   end if;
   select * into v_zone from public.zones_livraison where id = p_zone;
   if not found then
-    raise exception 'Choisis ta zone de livraison.';
+    raise exception 'Choisissez votre zone de livraison.';
   end if;
   -- Régions : pas de paiement à la livraison
   if v_zone.avant_envoi and p_mode_paiement = 'LIVRAISON' then
@@ -512,7 +512,7 @@ begin
   -- Anti-spam : 5 commandes maximum par numéro et par heure
   if (select count(*) from public.commandes
       where telephone = v_tel and created_at > now() - interval '1 hour') >= 5 then
-    raise exception 'Trop de commandes avec ce numéro. Réessaie plus tard ou écris-nous sur WhatsApp.';
+    raise exception 'Trop de commandes avec ce numéro. Réessayez plus tard ou écrivez-nous sur WhatsApp.';
   end if;
 
   insert into public.commandes (user_id, nom_client, telephone, adresse, localisation, zone, email, mode_paiement, note, accepte_marketing)
@@ -1557,7 +1557,7 @@ begin
     v_tel := '+221' || v_tel;
   end if;
   if v_tel !~ '^\+?[0-9]{8,15}$' then
-    raise exception 'Vérifie ton numéro de téléphone.';
+    raise exception 'Vérifiez votre numéro de téléphone.';
   end if;
   select id into v_id from public.produits where slug = p_slug and actif;
   if not found then
@@ -1568,7 +1568,7 @@ begin
        where telephone = v_tel and created_at > now() - interval '1 day') >= 10
      or (select count(*) from public.alertes_stock
           where created_at > now() - interval '1 hour') >= 200 then
-    raise exception 'Trop de demandes pour le moment. Écris-nous plutôt sur WhatsApp.';
+    raise exception 'Trop de demandes pour le moment. Écrivez-nous plutôt sur WhatsApp.';
   end if;
   insert into public.alertes_stock (produit_id, nom, telephone)
   values (v_id, nullif(left(trim(coalesce(p_nom, '')), 60), ''), v_tel)

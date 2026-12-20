@@ -65,7 +65,7 @@ const CATALOGUE = [
   { slug: "masseur", nom: "Masseur chauffant", categorie: "bien-etre", prix: 15000,
     image: "images/produits/masseur.jpg", imageLarge: "images/produits/large/masseur.jpg", stock: 10, partenaire: true, resume: "Genou, épaule, coude · chaleur + massage" },
   { slug: "lampe-led", nom: "Lampe LED projecteur", categorie: "bien-etre", prix: 9900,
-    image: "images/produits/lampe-led.jpg", imageLarge: "images/produits/large/lampe-led.jpg", stock: 10, partenaire: true, resume: "Effet aurore boréale pour ta chambre" }
+    image: "images/produits/lampe-led.jpg", imageLarge: "images/produits/large/lampe-led.jpg", stock: 10, partenaire: true, resume: "Effet aurore boréale pour votre chambre" }
 ];
 
 /* Les sticks ne se vendent pas seuls : ils sont offerts dans les packs */

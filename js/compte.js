@@ -35,19 +35,19 @@
   }
   function occupe(form, oui) {
     const b = $('[type="submit"]', form);
-    if (oui) { b.dataset.texte = b.textContent; b.textContent = "Patiente…"; b.disabled = true; }
+    if (oui) { b.dataset.texte = b.textContent; b.textContent = "Patientez…"; b.disabled = true; }
     else { b.textContent = b.dataset.texte || b.textContent; b.disabled = false; }
   }
   // Messages de Supabase traduits en phrases simples
   function traduire(err) {
     const m = (err && err.message) || "";
     if (/Invalid login credentials/i.test(m)) return "E-mail ou mot de passe incorrect.";
-    if (/Email not confirmed/i.test(m)) return "Confirme d'abord ton e-mail : clique sur le lien reçu (regarde aussi dans les spams).";
-    if (/already registered|already been registered/i.test(m)) return "Un compte existe déjà avec cet e-mail. Connecte-toi, ou clique sur « Mot de passe oublié ».";
+    if (/Email not confirmed/i.test(m)) return "Confirmez d'abord votre e-mail : cliquez sur le lien reçu (regardez aussi dans les spams).";
+    if (/already registered|already been registered/i.test(m)) return "Un compte existe déjà avec cet e-mail. Connectez-vous, ou cliquez sur « Mot de passe oublié ».";
     if (/Password should be at least/i.test(m)) return "Le mot de passe doit faire au moins 6 caractères.";
-    if (/rate limit|too many/i.test(m)) return "Trop d'essais. Attends quelques minutes puis réessaie.";
-    if (/fetch|network/i.test(m)) return "Pas de connexion internet. Réessaie.";
-    return "Un souci est arrivé. Réessaie, ou écris-nous sur WhatsApp.";
+    if (/rate limit|too many/i.test(m)) return "Trop d'essais. Attendez quelques minutes puis réessayez.";
+    if (/fetch|network/i.test(m)) return "Pas de connexion internet. Réessayez.";
+    return "Un souci est arrivé. Réessayez, ou écrivez-nous sur WhatsApp.";
   }
   function dateCourte(iso) {
     return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
@@ -63,7 +63,7 @@
 
   /* ---------- Zones de livraison dans les listes ---------- */
   document.querySelectorAll("[data-zones]").forEach(function (s) {
-    s.innerHTML = '<option value="">Choisis ta zone…</option>' + ZONES_LIVRAISON.map(function (z) {
+    s.innerHTML = '<option value="">Choisissez votre zone…</option>' + ZONES_LIVRAISON.map(function (z) {
       return '<option value="' + z.id + '">' + echapper(z.nom) + "</option>";
     }).join("");
   });
@@ -129,7 +129,7 @@
     });
     if (r.error) throw r.error;
     if (!r.data.session) {
-      message(f, "Compte créé ! Clique sur le lien que tu viens de recevoir par e-mail pour l'activer (regarde aussi dans les spams).", true);
+      message(f, "Compte créé ! Cliquez sur le lien que vous venez de recevoir par e-mail pour l'activer (regardez aussi dans les spams).", true);
       f.reset();
     }
   });
@@ -137,7 +137,7 @@
   surEnvoi("oubli", async function (f) {
     const r = await sb.auth.resetPasswordForEmail(f.email.value.trim(), { redirectTo: location.origin + location.pathname });
     if (r.error) throw r.error;
-    message(f, "C'est envoyé ! Ouvre le lien reçu par e-mail pour choisir ton nouveau mot de passe.", true);
+    message(f, "C'est envoyé ! Ouvrez le lien reçu par e-mail pour choisir votre nouveau mot de passe.", true);
   });
 
   surEnvoi("nouveau-mdp", async function (f) {
@@ -169,7 +169,7 @@
   function dessinerCommandes(commandes) {
     const zone = $("[data-commandes]");
     if (!commandes.length) {
-      zone.innerHTML = '<div class="compte-vide"><p>Tu n\'as pas encore de commande avec ce compte.</p><a class="btn btn-principal" href="boutique">Voir nos produits</a></div>';
+      zone.innerHTML = '<div class="compte-vide"><p>Vous n\'avez pas encore de commande avec ce compte.</p><a class="btn btn-principal" href="boutique">Voir nos produits</a></div>';
       return;
     }
     zone.innerHTML = commandes.map(function (c) {

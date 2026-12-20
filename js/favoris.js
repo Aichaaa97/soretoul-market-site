@@ -53,7 +53,7 @@ const Favoris = (function () {
     void bouton.offsetWidth;
     if (ajoute) bouton.classList.add("pop");
     if (typeof Panier !== "undefined" && Panier.notifier) {
-      Panier.notifier(ajoute ? "Ajouté à tes favoris" : "Retiré de tes favoris");
+      Panier.notifier(ajoute ? "Ajouté à vos favoris" : "Retiré de vos favoris");
     }
   });
 
