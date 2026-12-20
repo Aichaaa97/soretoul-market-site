@@ -22,4 +22,4 @@ const SUPABASE_CLE_ANON = "sb_publishable_e_Rbpdblu03FNaOh8IdWpg_KDoBLCd3";   //
    Vide = pas de compteur. Il est ajouté par js/gabarit.js sur les pages
    de la boutique (pas sur l'Admin ni l'Espace livreur).
    --------------------------------------------------------------------- */
-const CLOUDFLARE_ANALYTICS_JETON = "";
+const CLOUDFLARE_ANALYTICS_JETON = "4f47d92482634172ab8993f729978b5e";
