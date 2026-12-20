@@ -152,14 +152,24 @@
       <!-- Visites du site : ne dépend pas de la période -->
       <article class="admin-carte carte-visites">
         <h2>Visites du site</h2>
-        <p class="admin-aide">Personnes qui ont ouvert la boutique. Toi et tes livreurs n'êtes pas comptés. Une personne qui revient plusieurs fois le même jour compte une seule fois.</p>
+        <p class="admin-aide">Personnes qui ont ouvert la boutique. Toi et tes livreurs n'êtes pas comptés. Une personne qui revient plusieurs fois compte une seule fois. Aucune visite n'est jamais effacée.</p>
+        <div class="admin-periode visites-periode">
+          <label for="visites-periode">Période</label>
+          <select id="visites-periode" data-visites-periode>
+            <option value="jour">Aujourd'hui</option>
+            <option value="semaine">Cette semaine</option>
+            <option value="mois">Ce mois-ci</option>
+            <option value="annee">Cette année</option>
+            <option value="total">Total (depuis le début)</option>
+          </select>
+        </div>
         <div class="tuiles visites-tuiles" data-visites-tuiles></div>
-        <h3 class="visites-titre">Visiteurs par jour <small>(14 derniers jours)</small></h3>
+        <h3 class="visites-titre" data-visites-titre-graphe>Visiteurs</h3>
         <div class="graphe" data-graphe-visites></div>
         <div class="visites-listes">
-          <div><h3 class="visites-titre">Produits les plus regardés <small>(30 jours)</small></h3><ol class="top-produits" data-visites-produits></ol></div>
-          <div><h3 class="visites-titre">D'où ils viennent <small>(30 jours)</small></h3><ol class="top-produits" data-visites-sources></ol></div>
-          <div><h3 class="visites-titre">Pages les plus vues <small>(30 jours)</small></h3><ol class="top-produits" data-visites-pages></ol></div>
+          <div><h3 class="visites-titre">Produits les plus regardés <small data-visites-quand></small></h3><ol class="top-produits" data-visites-produits></ol></div>
+          <div><h3 class="visites-titre">D'où ils viennent <small data-visites-quand></small></h3><ol class="top-produits" data-visites-sources></ol></div>
+          <div><h3 class="visites-titre">Pages les plus vues <small data-visites-quand></small></h3><ol class="top-produits" data-visites-pages></ol></div>
         </div>
         <p class="admin-aide visites-note">« Direct / WhatsApp » : lien ouvert depuis WhatsApp, tapé à la main ou depuis l'appli. Plus de détails (pays, téléphones) sur
           <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare Web Analytics</a>.</p>

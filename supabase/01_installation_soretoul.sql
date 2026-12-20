@@ -1584,7 +1584,7 @@ grant  execute on function public.demander_alerte_stock(text, text, text) to ano
 --  visiteur (pour compter les personnes, pas les pages), la page vue,
 --  le produit regardé et d'où il vient (Google, Instagram…).
 --  Tes visites (admin) et celles des livreurs ne sont pas comptées.
---  Les visites de plus de 13 mois sont effacées toutes seules.
+--  Les visites sont gardées pour toujours (« Total » dans l'Admin).
 -- =====================================================================
 create table if not exists public.visites (
   id         bigint generated always as identity primary key,
@@ -1624,48 +1624,66 @@ begin
     return;
   end if;
   insert into public.visites (visiteur, page, produit, source) values (v_vis, v_page, v_prod, v_src);
-  -- Ménage de temps en temps
-  if random() < 0.01 then
-    delete from public.visites where created_at < now() - interval '13 months';
-  end if;
 end $$;
 revoke execute on function public.noter_visite(text, text, text, text) from public;
 grant  execute on function public.noter_visite(text, text, text, text) to anon, authenticated;
 
--- Les chiffres pour l'Admin
-create or replace function public.stats_visites()
+-- Les chiffres pour l'Admin, pour une période :
+--   'jour' (aujourd'hui), 'semaine' (depuis lundi), 'mois', 'annee', 'total' (depuis le début)
+-- Heure de Dakar. Rien n'est jamais effacé : changer d'année remet seulement
+-- « Cette année » à zéro, tout reste dans « Total ».
+drop function if exists public.stats_visites();
+create or replace function public.stats_visites(p_periode text default 'jour')
 returns json language plpgsql stable security definer set search_path = '' as $$
 declare
-  v_auj timestamptz := date_trunc('day', now() at time zone 'Africa/Dakar') at time zone 'Africa/Dakar';
+  v_local   timestamp := now() at time zone 'Africa/Dakar';
+  v_premier timestamp := (select min(created_at) at time zone 'Africa/Dakar' from public.visites);
+  v_debut   timestamp;
+  v_fin     timestamp;
+  v_pas     interval;
+  v_depuis  timestamptz;
 begin
   if not public.is_admin() then
     raise exception 'Accès refusé.' using errcode = '42501';
   end if;
+  if p_periode = 'jour' then
+    v_debut := date_trunc('day', v_local);   v_fin := v_debut + interval '1 day';   v_pas := interval '1 hour';
+  elsif p_periode = 'semaine' then
+    v_debut := date_trunc('week', v_local);  v_fin := v_debut + interval '7 days';  v_pas := interval '1 day';
+  elsif p_periode = 'annee' then
+    v_debut := date_trunc('year', v_local);  v_fin := v_debut + interval '1 year';  v_pas := interval '1 month';
+  elsif p_periode = 'total' then
+    v_debut := date_trunc('month', coalesce(v_premier, v_local));
+    v_fin := date_trunc('month', v_local) + interval '1 month';                     v_pas := interval '1 month';
+  else
+    p_periode := 'mois';
+    v_debut := date_trunc('month', v_local); v_fin := v_debut + interval '1 month'; v_pas := interval '1 day';
+  end if;
+  v_depuis := v_debut at time zone 'Africa/Dakar';
   return json_build_object(
-    'aujourdhui', (select count(distinct visiteur) from public.visites where created_at >= v_auj),
-    'pages_aujourdhui', (select count(*) from public.visites where created_at >= v_auj),
-    'semaine', (select count(distinct visiteur) from public.visites where created_at >= v_auj - interval '6 days'),
-    'mois', (select count(distinct visiteur) from public.visites where created_at >= v_auj - interval '29 days'),
-    'pages_mois', (select count(*) from public.visites where created_at >= v_auj - interval '29 days'),
-    'par_jour', (select coalesce(json_agg(json_build_object('jour', j.jour, 'visiteurs', j.n) order by j.jour), '[]'::json)
-      from (select g::date as jour,
-                   (select count(distinct visiteur) from public.visites
-                     where created_at >= g at time zone 'Africa/Dakar'
-                       and created_at <  (g + interval '1 day') at time zone 'Africa/Dakar') as n
-              from generate_series((now() at time zone 'Africa/Dakar')::date - 13,
-                                   (now() at time zone 'Africa/Dakar')::date, interval '1 day') g) j),
-    'pages', (select coalesce(json_agg(json_build_object('nom', t.page, 'vues', t.n) order by t.n desc), '[]'::json)
+    'periode', p_periode,
+    'visiteurs', (select count(distinct visiteur) from public.visites where created_at >= v_depuis),
+    'pages', (select count(*) from public.visites where created_at >= v_depuis),
+    'total_visiteurs', (select count(distinct visiteur) from public.visites),
+    'total_pages', (select count(*) from public.visites),
+    'premiere', to_char(v_premier, 'YYYY-MM-DD'),
+    'graphe', (select coalesce(json_agg(json_build_object('debut', to_char(g, 'YYYY-MM-DD"T"HH24:MI'), 'visiteurs',
+                 (select count(distinct visiteur) from public.visites
+                   where created_at >= g at time zone 'Africa/Dakar'
+                     and created_at <  (g + v_pas) at time zone 'Africa/Dakar')) order by g), '[]'::json)
+      from generate_series(v_debut, v_fin - v_pas, v_pas) g),
+    'liste_pages', (select coalesce(json_agg(json_build_object('nom', t.page, 'vues', t.n) order by t.n desc), '[]'::json)
       from (select page, count(*) as n from public.visites
-             where created_at >= v_auj - interval '29 days' group by page order by n desc limit 8) t),
+             where created_at >= v_depuis group by page order by n desc limit 8) t),
     'produits', (select coalesce(json_agg(json_build_object('nom', p.nom, 'vues', t.n) order by t.n desc), '[]'::json)
       from (select produit, count(*) as n from public.visites
-             where created_at >= v_auj - interval '29 days' and produit is not null
+             where created_at >= v_depuis and produit is not null
              group by produit order by n desc limit 20) t
       join public.produits p on p.slug = t.produit),
     'sources', (select coalesce(json_agg(json_build_object('nom', t.source, 'visiteurs', t.n) order by t.n desc), '[]'::json)
       from (select coalesce(source, 'Direct / WhatsApp') as source, count(distinct visiteur) as n from public.visites
-             where created_at >= v_auj - interval '29 days' group by 1 order by n desc limit 8) t)
+             where created_at >= v_depuis group by 1 order by n desc limit 8) t)
   );
 end $$;
-revoke execute on function public.stats_visites() from public, anon;
-grant  execute on function public.stats_visites() to authenticated;
+revoke execute on function public.stats_visites(text) from public, anon;
+grant  execute on function public.stats_visites(text) to authenticated;

@@ -834,6 +834,9 @@ p { margin: 0 0 1em; }
 .carte-visites { margin-top: 14px; }
 .tuiles.visites-tuiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .visites-tuiles .tuile { padding: 12px 10px; }
+.tuiles.visites-tuiles-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.visites-periode { margin-top: 12px; }
+.carte-visites .graphe-jour { white-space: nowrap; }
 .visites-titre { margin: 20px 0 4px; font-size: .92rem; color: var(--texte); }
 .visites-titre small { font-weight: 500; color: var(--gris-texte); font-size: .76rem; }
 .visites-listes { display: grid; gap: 4px 24px; }

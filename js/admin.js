@@ -131,7 +131,8 @@
 
   /* Visites : une erreur ici (SQL pas encore lancé) ne bloque rien */
   async function chargerVisites() {
-    const r = await sb.rpc("stats_visites");
+    if (apercu) { donnees.visites = visitesExemple(periodeVisites); dessinerVisites(); return; }
+    const r = await sb.rpc("stats_visites", { p_periode: periodeVisites });
     donnees.visites = r.error ? null : r.data;
     dessinerVisites();
   }
@@ -317,49 +318,83 @@
     }).reverse().join("");
   }
 
-  /* ---------- Visites du site (ne dépend pas de la période) ---------- */
+  /* ---------- Visites du site (sa propre liste déroulante) ---------- */
   const NOMS_PAGES = { accueil: "Accueil", boutique: "Boutique", produit: "Pages produits", guides: "Utilisation",
     "a-propos": "À propos", contact: "Contact", favoris: "Favoris", compte: "Mon compte", "404": "Page introuvable" };
+  const PERIODES_VISITES = {
+    jour: { titre: "Aujourd'hui", quand: "(aujourd'hui)", graphe: "Visiteurs par heure (aujourd'hui)" },
+    semaine: { titre: "Cette semaine", quand: "(cette semaine)", graphe: "Visiteurs par jour (cette semaine)" },
+    mois: { titre: "Ce mois-ci", quand: "(ce mois-ci)", graphe: "Visiteurs par jour (ce mois-ci)" },
+    annee: { titre: "Cette année", quand: "(cette année)", graphe: "Visiteurs par mois (cette année)" },
+    total: { titre: "Total", quand: "(depuis le début)", graphe: "Visiteurs par mois (depuis le début)" }
+  };
+  let periodeVisites = (function () { const p = relire("soretoul_admin_visites"); return PERIODES_VISITES[p] ? p : "jour"; })();
   function pagesVues(n) { return nombre(n) + (n > 1 ? " pages vues" : " page vue"); }
+  function visiteurs(n) { return nombre(n) + (n > 1 ? " visiteurs" : " visiteur"); }
   function dessinerVisites() {
     const carte = $(".carte-visites");
     if (!carte) return;
     const v = donnees.visites;
-    const graphe = $("[data-graphe-visites]"), listes = $(".visites-listes", carte);
-    graphe.hidden = listes.hidden = !v;
+    const graphe = $("[data-graphe-visites]"), listes = $(".visites-listes", carte), titreGraphe = $("[data-visites-titre-graphe]");
+    $("[data-visites-periode]").value = periodeVisites;
+    graphe.hidden = listes.hidden = titreGraphe.hidden = !v;
     if (!v) {
       $("[data-visites-tuiles]").innerHTML = '<p class="admin-aide">Le compteur n\'est pas encore prêt : lance le dernier bloc SQL dans Supabase (SQL Editor → Run).</p>';
       return;
     }
-    $("[data-visites-tuiles]").innerHTML = [
-      { titre: "Aujourd'hui", valeur: nombre(v.aujourdhui), detail: pagesVues(v.pages_aujourdhui) },
-      { titre: "7 derniers jours", valeur: nombre(v.semaine), detail: v.semaine > 1 ? "visiteurs" : "visiteur" },
-      { titre: "30 derniers jours", valeur: nombre(v.mois), detail: pagesVues(v.pages_mois) }
-    ].map(function (t) {
-      return '<article class="tuile"><h3>' + t.titre + '</h3><p class="tuile-valeur">' + t.valeur + '</p><p class="tuile-detail">' + t.detail + "</p></article>";
+    const per = PERIODES_VISITES[periodeVisites];
+    const depuis = v.premiere ? "depuis le " + new Date(v.premiere + "T12:00:00Z").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "pas encore de visite";
+    const total = periodeVisites === "total";
+    const tuiles = [
+      { titre: total ? "Total des visiteurs" : "Visiteurs · " + per.titre, valeur: nombre(v.visiteurs), detail: total ? depuis : per.quand.replace(/[()]/g, ""), classe: "tuile-principale" },
+      { titre: total ? "Total des pages vues" : "Pages vues · " + per.titre, valeur: nombre(v.pages), detail: v.visiteurs ? (v.pages / v.visiteurs).toFixed(1).replace(".", ",") + " pages par visiteur" : "—" }
+    ];
+    if (!total) tuiles.push({ titre: "Total des visites", valeur: nombre(v.total_visiteurs), detail: "visiteurs " + depuis + " · " + pagesVues(v.total_pages) });
+    $("[data-visites-tuiles]").classList.toggle("visites-tuiles-2", total);
+    $("[data-visites-tuiles]").innerHTML = tuiles.map(function (t) {
+      return '<article class="tuile ' + (t.classe || "") + '"><h3>' + t.titre + '</h3><p class="tuile-valeur">' + t.valeur + '</p><p class="tuile-detail">' + t.detail + "</p></article>";
     }).join("");
-    // Graphe : visiteurs par jour (même style que le graphe des ventes)
-    const jours = v.par_jour || [];
-    const max = Math.max.apply(null, jours.map(function (j) { return j.visiteurs; }).concat([1]));
+    // Graphe : par heure (aujourd'hui), par jour (semaine, mois) ou par mois (année, total)
+    const MOIS = ["jan", "fév", "mar", "avr", "mai", "juin", "juil", "aoû", "sep", "oct", "nov", "déc"];
+    const cases = v.graphe || [];
+    const nomCase = function (c, i) {
+      const j = c.debut.slice(0, 10), h = +c.debut.slice(11, 13), m = +c.debut.slice(5, 7) - 1, num = +c.debut.slice(8, 10);
+      const date = new Date(j + "T12:00:00Z");
+      if (periodeVisites === "jour") return { court: h % 3 === 0 ? h + "h" : "", long: h + "h – " + (h + 1) + "h" };
+      if (periodeVisites === "semaine") return { court: date.toLocaleDateString("fr-FR", { weekday: "short", timeZone: "UTC" }).replace(".", ""), long: date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" }) };
+      if (periodeVisites === "mois") return { court: (num === 1 || num % 5 === 0) ? String(num) : "", long: date.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }) };
+      const long = date.toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
+      if (periodeVisites === "annee") return { court: MOIS[m], long: long };
+      const pasLabel = Math.ceil(cases.length / 8);
+      return { court: i % pasLabel === 0 ? MOIS[m] + (m === 0 || i === 0 ? " " + j.slice(2, 4) : "") : "", long: long };
+    };
+    const max = Math.max.apply(null, cases.map(function (c) { return c.visiteurs; }).concat([1]));
     const haut = max <= 4 ? 4 : Math.ceil(max / 4) * 4;
+    titreGraphe.textContent = per.graphe;
     graphe.innerHTML =
       '<div class="graphe-axe"><span>' + nombre(haut) + "</span><span>" + nombre(haut / 2) + "</span><span>0</span></div>" +
-      '<div class="graphe-zone" style="grid-template-columns:repeat(' + (jours.length || 1) + ',minmax(0,1fr))">' + jours.map(function (j, i) {
-        const long = new Date(j.jour + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-        return '<div class="graphe-col" tabindex="0" aria-label="' + long + " : " + pluriel(j.visiteurs, "visiteur") + '">' +
-          '<span class="graphe-barre" style="height:' + ((j.visiteurs / haut) * 100).toFixed(1) + '%"></span>' +
-          '<span class="graphe-bulle"><b>' + pluriel(j.visiteurs, "visiteur") + "</b>" + long + "</span>" +
-          '<span class="graphe-jour">' + (i % 2 === 1 ? String(+j.jour.slice(8, 10)) : "") + "</span></div>";
+      '<div class="graphe-zone" style="grid-template-columns:repeat(' + (cases.length || 1) + ',minmax(0,1fr))">' + cases.map(function (c, i) {
+        const n = nomCase(c, i);
+        return '<div class="graphe-col" tabindex="0" aria-label="' + n.long + " : " + visiteurs(c.visiteurs) + '">' +
+          '<span class="graphe-barre" style="height:' + ((c.visiteurs / haut) * 100).toFixed(1) + '%"></span>' +
+          '<span class="graphe-bulle"><b>' + visiteurs(c.visiteurs) + "</b>" + n.long + "</span>" +
+          '<span class="graphe-jour">' + n.court + "</span></div>";
       }).join("") + "</div>";
+    document.querySelectorAll("[data-visites-quand]").forEach(function (el) { el.textContent = per.quand; });
     const liste = function (sel, lignes, nom, n, unite) {
       $(sel).innerHTML = lignes.length ? lignes.map(function (x) {
         return "<li><span>" + echapper(nom(x)) + "</span><b>" + pluriel(n(x), unite) + "</b></li>";
-      }).join("") : '<li class="vide">Pas encore de visites.</li>';
+      }).join("") : '<li class="vide">Pas encore de visites sur cette période.</li>';
     };
     liste("[data-visites-produits]", (v.produits || []).slice(0, 8), function (x) { return x.nom; }, function (x) { return x.vues; }, "vue");
     liste("[data-visites-sources]", v.sources || [], function (x) { return x.nom; }, function (x) { return x.visiteurs; }, "visiteur");
-    liste("[data-visites-pages]", v.pages || [], function (x) { return NOMS_PAGES[x.nom] || x.nom; }, function (x) { return x.vues; }, "vue");
+    liste("[data-visites-pages]", v.liste_pages || [], function (x) { return NOMS_PAGES[x.nom] || x.nom; }, function (x) { return x.vues; }, "vue");
   }
+  $("[data-visites-periode]").addEventListener("change", function (e) {
+    periodeVisites = PERIODES_VISITES[e.target.value] ? e.target.value : "jour";
+    garder("soretoul_admin_visites", periodeVisites);
+    chargerVisites();
+  });
 
   /* ---------- 2. Commandes ---------- */
   /* ---------- Ma caisse ---------- */
@@ -1387,7 +1422,6 @@
     });
     donnees = { commandes: reel ? [] : ex.commandes, produits: ex.produits, profils: [{ id: "l1", nom: "Exemple Moussa", email: "moussa@exemple.sn", role: "livreur" }, { id: "l2", nom: "Exemple Ibou", email: "ibou@exemple.sn", role: "livreur" }], caisse: reel ? [] : ex.caisse, packs: packs,
       alertes: reel ? [] : [{ id: 1, produit_id: (ex.produits.find(function (p) { return !p.est_pack && p.type_vente !== "commission"; }) || {}).id, nom: "Exemple Ndèye", telephone: "+221700000009", created_at: new Date(Date.now() - 3 * 864e5).toISOString() }] };
-    donnees.visites = visitesExemple();
     if (reel) {
       donnees.produits.forEach(function (p) {
         const c = reel.couts[p.slug];
@@ -1402,13 +1436,24 @@
     }
   }
 
-  function visitesExemple() {
-    const jours = [];
-    for (let i = 13; i >= 0; i--) jours.push({ jour: decaler(aujourdhui(), -i), visiteurs: [12, 18, 9, 22, 30, 25, 14, 19, 27, 35, 21, 16, 28, 11][13 - i] });
-    return { aujourdhui: 11, pages_aujourdhui: 46, semaine: 158, mois: 412, pages_mois: 1730, par_jour: jours,
-      produits: [{ nom: "Hydropulseur dentaire", vues: 320 }, { nom: "Pack Complet", vues: 254 }, { nom: "Brosse à dents électrique", vues: 140 }, { nom: "Gratte-langue 3 en 1 inoxydable", vues: 66 }],
-      sources: [{ nom: "Direct / WhatsApp", visiteurs: 260 }, { nom: "Instagram", visiteurs: 82 }, { nom: "TikTok", visiteurs: 47 }, { nom: "Google", visiteurs: 23 }],
-      pages: [{ nom: "accueil", vues: 610 }, { nom: "produit", vues: 540 }, { nom: "boutique", vues: 380 }, { nom: "contact", vues: 120 }, { nom: "guides", vues: 80 }] };
+  function visitesExemple(per) {
+    const auj = aujourdhui(), pad = function (n) { return String(n).padStart(2, "0"); };
+    const graine = [12, 18, 9, 22, 30, 25, 14, 19, 27, 35, 21, 16, 28, 11, 24, 17, 31, 20, 13, 26, 29, 15, 23, 33];
+    const graphe = [];
+    if (per === "jour") for (let h = 0; h < 24; h++) graphe.push({ debut: auj + "T" + pad(h) + ":00", visiteurs: h < 8 ? 0 : Math.round(graine[h] / 6) });
+    else if (per === "semaine") { const lundi = debutPeriode("semaine"); for (let i = 0; i < 7; i++) graphe.push({ debut: decaler(lundi, i) + "T00:00", visiteurs: decaler(lundi, i) <= auj ? graine[i] : 0 }); }
+    else if (per === "mois") { const n = new Date(Date.UTC(+auj.slice(0, 4), +auj.slice(5, 7), 0)).getUTCDate(); for (let i = 1; i <= n; i++) { const j = auj.slice(0, 8) + pad(i); graphe.push({ debut: j + "T00:00", visiteurs: j <= auj ? graine[i % 24] : 0 }); } }
+    else if (per === "annee") for (let m = 1; m <= 12; m++) graphe.push({ debut: auj.slice(0, 5) + pad(m) + "-01T00:00", visiteurs: m <= +auj.slice(5, 7) ? graine[m] * 14 : 0 });
+    else { let a = +auj.slice(0, 4), m = +auj.slice(5, 7); const l = []; for (let i = 0; i < 9; i++) { l.unshift({ debut: a + "-" + pad(m) + "-01T00:00", visiteurs: graine[i] * 14 }); if (--m === 0) { m = 12; a--; } } graphe.push.apply(graphe, l); }
+    const total = graphe.reduce(function (t, c) { return t + c.visiteurs; }, 0);
+    const k = Math.max(total, 1) / 400;
+    const f = function (n) { return Math.max(1, Math.round(n * k)); };
+    const vis = per === "total" ? 2860 : Math.min(Math.round(total * 0.8), 2400);
+    return { periode: per, visiteurs: vis, pages: per === "total" ? 11240 : Math.round(vis * 3.9), total_visiteurs: 2860, total_pages: 11240,
+      premiere: decaler(auj, -260), graphe: graphe,
+      produits: [{ nom: "Hydropulseur dentaire", vues: f(320) }, { nom: "Pack Complet", vues: f(254) }, { nom: "Brosse à dents électrique", vues: f(140) }, { nom: "Gratte-langue 3 en 1 inoxydable", vues: f(66) }],
+      sources: [{ nom: "Direct / WhatsApp", visiteurs: f(260) }, { nom: "Instagram", visiteurs: f(82) }, { nom: "TikTok", visiteurs: f(47) }, { nom: "Google", visiteurs: f(23) }],
+      liste_pages: [{ nom: "accueil", vues: f(610) }, { nom: "produit", vues: f(540) }, { nom: "boutique", vues: f(380) }, { nom: "contact", vues: f(120) }, { nom: "guides", vues: f(80) }] };
   }
 
   function exemple(sansCommandes) {
@@ -1465,6 +1510,7 @@
     calculerExemple();
     montrer("admin");
     dessinerTout();
+    chargerVisites();
     return;
   }
   let dejaEntre = false;

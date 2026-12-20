@@ -10,7 +10,7 @@ const BOUTIQUE = {
   telephoneAffiche: "+221 71 038 41 20",
   telephoneLien: "+221710384120",          // pour les boutons « Appeler »
   whatsapp: "221710384120",                // sans + ni espaces (format wa.me)
-  adresse: "Rufisque, près de l'hôpital, rue Sumbergan",
+  adresse: "Rufisque, près de l'hôpital, Youssou Mbargane",
   email: "soretoulmarket@gmail.com",
   horaires: "Tous les jours de 10h à 22h",
   garantie: "7 jours",                     // délai pour signaler un souci
