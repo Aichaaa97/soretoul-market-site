@@ -11,6 +11,9 @@
    Sécurité : la clé de lecture est rangée dans les « propriétés du
    script » (jamais dans ce code, jamais sur GitHub). Elle permet
    seulement de LIRE la base, jamais de la modifier.
+   Sauvegarde : chaque lundi, une copie complète (produits, commandes,
+   caisse) est rangée dans ton Google Drive, dossier « Sauvegardes Soretoul ».
+   Les 12 dernières sont gardées. Ce dossier est PRIVÉ (coûts, numéros).
    Créer / changer la clé : Supabase > SQL Editor >
        select public.nouvelle_cle_export();
    puis menu Soretoul > 1. Régler la clé.
@@ -39,6 +42,8 @@ function onOpen() {
     .addSeparator()
     .addItem("1. Régler la clé", "reglerCle")
     .addItem("2. Mise à jour automatique (toutes les 15 min)", "installerAuto")
+    .addItem("3. Sauvegarde chaque semaine dans mon Drive", "installerSauvegarde")
+    .addItem("Sauvegarder maintenant", "sauvegarderDepuisMenu")
     .addToUi();
 }
 
@@ -67,6 +72,51 @@ function actualiserDepuisMenu() {
   } catch (e) {
     SpreadsheetApp.getUi().alert("La mise à jour n'a pas marché :\n\n" + e.message);
   }
+}
+
+/* ---------- Sauvegarde dans Google Drive ----------
+   Une copie complète de ce que lit ce Google Sheet (produits, commandes avec
+   leurs articles, caisse), au format JSON. Si un jour la base a un souci, tout
+   peut être remis à partir de ce fichier. */
+const DOSSIER_SAUVEGARDES = "Sauvegardes Soretoul";
+const SAUVEGARDES_GARDEES = 12;
+
+function sauvegarderDrive() {
+  const d = lire();
+  const dossiers = DriveApp.getFoldersByName(DOSSIER_SAUVEGARDES);
+  const dossier = dossiers.hasNext() ? dossiers.next() : DriveApp.createFolder(DOSSIER_SAUVEGARDES);
+  const nom = "soretoul-sauvegarde-" + Utilities.formatDate(new Date(), FUSEAU, "yyyy-MM-dd-HHhmm") + ".json";
+  dossier.createFile(nom, JSON.stringify(d), "application/json");
+  // On garde seulement les plus récentes
+  const fichiers = [];
+  const it = dossier.getFiles();
+  while (it.hasNext()) {
+    const fi = it.next();
+    if (/^soretoul-sauvegarde-/.test(fi.getName())) fichiers.push(fi);
+  }
+  fichiers.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
+  fichiers.slice(SAUVEGARDES_GARDEES).forEach(function (fi) { fi.setTrashed(true); });
+  return { nom: nom, commandes: d.commandes.length, produits: d.produits.length };
+}
+
+function sauvegarderDepuisMenu() {
+  try {
+    const r = sauvegarderDrive();
+    SpreadsheetApp.getUi().alert("Sauvegarde faite ✓\n\n" + r.nom + "\n" + r.commandes + " commandes, " + r.produits +
+      " produits.\n\nElle est dans ton Google Drive, dossier « " + DOSSIER_SAUVEGARDES + " ».");
+  } catch (e) {
+    SpreadsheetApp.getUi().alert("La sauvegarde n'a pas marché :\n\n" + e.message);
+  }
+}
+
+function installerSauvegarde() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "sauvegarderDrive") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("sauvegarderDrive").timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(6).create();
+  sauvegarderDepuisMenu();
+  SpreadsheetApp.getUi().alert("C'est réglé : une sauvegarde sera faite tout seule chaque lundi matin, dans ton Drive, dossier « " +
+    DOSSIER_SAUVEGARDES + " ». Les " + SAUVEGARDES_GARDEES + " dernières sont gardées.");
 }
 
 /* ---------- Lecture de la base (lecture seule) ---------- */

@@ -1,0 +1,8 @@
+# SORETOUL MARKET — consignes pour Google et les autres moteurs de recherche
+# (Les pages Admin et Livreur sont aussi marquées « noindex » dans leur code.)
+# Google lit ce fichier seulement à la racine d'un nom de domaine : il servira quand le site
+# aura le sien (ex. soretoul.com). En attendant, donne le plan du site à Google Search Console.
+User-agent: *
+Disallow: /admin
+Disallow: /livreur
+Sitemap: https://aichaaa97.github.io/soretoul-market-site/sitemap.xml

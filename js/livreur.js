@@ -3,11 +3,13 @@
    ---------------------------------------------------------------------
    - Le livreur se connecte avec son compte (créé sur « Mon compte »,
      puis nommé livreur par l'admin).
-   - Il voit SEULEMENT les commandes que l'admin lui a confiées :
-     client, téléphone, adresse, localisation, articles, montant.
-     Jamais les coûts d'achat, les bénéfices ni la caisse.
-   - « Livrée » (deux touches) : la base passe la commande en « Livrée »
-     et retire le stock, exactement comme le bouton de l'admin.
+   - « Commandes disponibles » : toutes les commandes en attente pas encore
+     prises (prénom, quartier, articles, montant). « Je la prends » : elle
+     devient à lui et disparaît de la liste des autres livreurs.
+   - « Mes livraisons » : téléphone, localisation, « Je suis en route »
+     (WhatsApp déjà écrit), « Livrée » (deux touches : statut + stock,
+     exactement comme le bouton de l'admin), « Je ne peux pas la livrer ».
+   - Jamais les coûts d'achat, les bénéfices ni la caisse.
    Tant que js/config.js est vide : aperçu avec des commandes d'exemple.
    ===================================================================== */
 (function () {
@@ -35,7 +37,8 @@
   }
   function messageClient(c) {
     const prenom = (c.nom_client || "").split(" ")[0];
-    return "Bonjour " + prenom + ", je suis le livreur de SORETOUL MARKET 🛵 J'arrive avec ta commande " + c.numero + ". Tu es disponible ?";
+    return "Bonjour " + prenom + ", je suis le livreur de SORETOUL MARKET 🛵 Je suis en route avec ta commande " + c.numero +
+      ". Je t'appelle dès que j'arrive." + (c.mode_paiement === "LIVRAISON" ? " Montant à prévoir : " + formaterPrix(aEncaisser(c)) + (c.frais_livraison === null ? " + transport" : "") + "." : "");
   }
   function erreur(e) {
     const m = e && e.message ? e.message : String(e);
@@ -57,46 +60,61 @@
   /* ---------- Affichage ---------- */
   function carte(c) {
     const livree = c.statut === "VALIDEE";
-    const tel = telWa(c.telephone);
-    const carteUrl = lienCarte(c);
+    const amoi = !!c.a_moi;
+    const tel = amoi ? telWa(c.telephone) : "";
+    const carteUrl = amoi ? lienCarte(c) : "";
     const montant = aEncaisser(c);
     const transport = c.frais_livraison === null ? " + transport" : "";
     const paiement = c.mode_paiement === "LIVRAISON"
       ? '<p class="livreur-montant"><span>À encaisser</span><b>' + formaterPrix(montant) + transport + "</b></p>"
       : '<p class="livreur-montant livreur-montant-mobile"><span>Paiement prévu : ' + (PAIEMENTS[c.mode_paiement] || c.mode_paiement) + "</span><b>" + formaterPrix(montant) + transport + "</b></p>" +
-        '<p class="admin-aide">Paiement par mobile : vérifie avec SORETOUL MARKET que c\'est bien payé avant de remettre le colis.</p>';
-    return '<article class="commande commande-admin carte-livraison' + (livree ? " carte-livree" : "") + '" data-id="' + echapper(c.id) + '">' +
-      '<div class="commande-tete"><b>' + echapper(c.numero) + "</b>" +
-        "<span>" + (livree ? "Livrée à " + heure(c.validee_le) : "Confiée à " + heure(c.confiee_le || c.created_at)) + "</span>" +
-        '<span class="statut statut-' + (livree ? "livree" : "attente") + '">' + (livree ? "Livrée" : "À livrer") + "</span></div>" +
+        (amoi ? '<p class="admin-aide">Paiement par mobile : vérifie avec SORETOUL MARKET que c\'est bien payé avant de remettre le colis.</p>' : "");
+    const etat = livree ? ["livree", "Livrée", "Livrée à " + heure(c.validee_le)]
+      : amoi ? ["attente", "À livrer", "Prise à " + heure(c.confiee_le || c.created_at)]
+      : ["dispo", "Disponible", "Commandée à " + heure(c.created_at)];
+    let actions = "";
+    if (!livree && amoi) {
+      actions = '<div class="commande-actions livreur-actions">' +
+        (tel ? '<a class="btn btn-whatsapp" href="https://wa.me/' + tel + "?text=" + encodeURIComponent(messageClient(c)) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Je suis en route</a>" +
+               '<a class="btn btn-contour" href="tel:+' + tel + '">' + icone("telephone") + "Appeler</a>" : "") +
+        (carteUrl ? '<a class="btn btn-contour lien-carte-livreur" href="' + echapper(carteUrl).replace(/"/g, "&quot;") + '" target="_blank" rel="noopener noreferrer">' + icone("lieu") + (c.localisation ? "Voir sur la carte" : "Chercher l'adresse") + "</a>" : "") +
+        '<button class="btn btn-principal btn-large" type="button" data-livrer="' + echapper(c.id) + '">' + icone("coche") + "Livrée</button>" +
+        '<button class="btn btn-annuler btn-relacher" type="button" data-relacher="' + echapper(c.id) + '">Je ne peux pas la livrer</button>' +
+      "</div>";
+    } else if (!livree) {
+      actions = '<div class="commande-actions livreur-actions">' +
+        '<button class="btn btn-principal btn-large" type="button" data-prendre="' + echapper(c.id) + '">' + icone("livraison") + "Je la prends</button>" +
+      "</div>";
+    }
+    return '<article class="commande commande-admin carte-livraison carte-' + etat[0] + '" data-id="' + echapper(c.id) + '">' +
+      '<div class="commande-tete"><b>' + echapper(c.numero) + "</b><span>" + etat[2] + "</span>" +
+        '<span class="statut statut-' + etat[0] + '">' + etat[1] + "</span></div>" +
       '<div class="commande-client">' +
         "<p><b>" + echapper(c.nom_client) + "</b>" + (c.telephone ? " · " + echapper(c.telephone) : "") + "</p>" +
-        (c.adresse ? "<p>" + icone("lieu") + echapper(c.adresse) + (c.zone ? " — " + echapper(c.zone) : "") + "</p>" : "") +
+        (c.adresse || c.zone ? "<p>" + icone("lieu") + echapper(c.adresse || "") + (c.zone ? (c.adresse ? " — " : "") + echapper(c.zone) : "") + "</p>" : "") +
         (c.note ? '<p class="commande-note">« ' + echapper(c.note) + " »</p>" : "") +
       "</div>" +
       '<ul class="commande-lignes">' + (c.lignes || []).map(function (l) {
         return "<li><span>" + Number(l.quantite) + " × " + echapper(l.nom_produit) + "</span></li>";
       }).join("") + "</ul>" +
       (livree ? '<p class="livreur-montant"><span>' + (c.mode_paiement === "LIVRAISON" ? "Encaissé" : "Montant") + "</span><b>" + formaterPrix(montant) + "</b></p>" : paiement) +
-      (livree ? "" :
-        '<div class="commande-actions livreur-actions">' +
-          (tel ? '<a class="btn btn-contour" href="tel:+' + tel + '">' + icone("telephone") + "Appeler</a>" +
-                 '<a class="btn btn-whatsapp" href="https://wa.me/' + tel + "?text=" + encodeURIComponent(messageClient(c)) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "WhatsApp</a>" : "") +
-          (carteUrl ? '<a class="btn btn-contour lien-carte-livreur" href="' + echapper(carteUrl).replace(/"/g, "&quot;") + '" target="_blank" rel="noopener noreferrer">' + icone("lieu") + (c.localisation ? "Voir sur la carte" : "Chercher l'adresse") + "</a>" : "") +
-          '<button class="btn btn-principal btn-large" type="button" data-livrer="' + echapper(c.id) + '">' + icone("coche") + "Livrée</button>" +
-        "</div>") +
+      actions +
     "</article>";
   }
 
   function dessiner() {
-    const aLivrer = donnees.commandes.filter(function (c) { return c.statut === "EN_ATTENTE"; });
+    const miennes = donnees.commandes.filter(function (c) { return c.statut === "EN_ATTENTE" && c.a_moi; });
+    const dispo = donnees.commandes.filter(function (c) { return c.statut === "EN_ATTENTE" && !c.a_moi; });
     const livrees = donnees.commandes.filter(function (c) { return c.statut === "VALIDEE"; });
     $("[data-bonjour]").textContent = "Bonjour" + (donnees.nom ? " " + donnees.nom.split(" ")[0] : "") + " 👋";
-    $("[data-resume]").textContent = aLivrer.length
-      ? aLivrer.length + (aLivrer.length > 1 ? " commandes à livrer" : " commande à livrer")
-      : "Rien à livrer pour le moment.";
-    $("[data-a-livrer]").innerHTML = aLivrer.length ? aLivrer.map(carte).join("")
-      : '<p class="admin-vide">Aucune commande à livrer. Quand SORETOUL MARKET t\'en confie une, elle apparaît ici (touche « Actualiser »).</p>';
+    $("[data-resume]").textContent = (miennes.length ? miennes.length + (miennes.length > 1 ? " livraisons à faire" : " livraison à faire") : "Aucune livraison prise") +
+      " · " + (dispo.length ? dispo.length + (dispo.length > 1 ? " commandes disponibles" : " commande disponible") : "rien de disponible");
+    $("[data-nb-miennes]").textContent = miennes.length ? "(" + miennes.length + ")" : "";
+    $("[data-miennes]").innerHTML = miennes.length ? miennes.map(carte).join("")
+      : '<p class="admin-vide">Tu n\'as pas encore pris de commande. Choisis-en une plus bas.</p>';
+    $("[data-nb-dispo]").textContent = dispo.length ? "(" + dispo.length + ")" : "";
+    $("[data-dispo]").innerHTML = dispo.length ? dispo.map(carte).join("")
+      : '<p class="admin-vide">Aucune commande disponible pour le moment. La liste se met à jour toute seule chaque minute.</p>';
     $("[data-nb-livrees]").textContent = livrees.length ? "(" + livrees.length + ")" : "";
     $("[data-livrees]").innerHTML = livrees.length ? livrees.map(carte).join("") : '<p class="admin-vide">Pas encore de livraison aujourd\'hui.</p>';
     // Argent reçu en main propre aujourd'hui (paiement à la livraison) : à remettre à SORETOUL
@@ -104,7 +122,26 @@
     const encaisse = $("[data-encaisse]");
     encaisse.hidden = !especes.length;
     encaisse.innerHTML = especes.length ? "Argent encaissé à la livraison aujourd'hui : <b>" + formaterPrix(especes.reduce(function (t, c) { return t + aEncaisser(c); }, 0)) + "</b>" : "";
-    document.title = (aLivrer.length ? "(" + aLivrer.length + ") " : "") + "Livreur · SORETOUL MARKET";
+    document.title = (miennes.length + dispo.length ? "(" + (miennes.length + dispo.length) + ") " : "") + "Livreur · SORETOUL MARKET";
+  }
+
+  /* ---------- « Je la prends » / « Je ne peux pas la livrer » ---------- */
+  async function prendre(id, relacher) {
+    const c = donnees.commandes.find(function (x) { return x.id === id; });
+    if (!c) return;
+    if (apercu) {
+      c.a_moi = !relacher;
+      c.confiee_le = relacher ? null : new Date().toISOString();
+      if (!relacher) { c.nom_client = c.nom_complet || c.nom_client; c.telephone = c.tel_exemple || null; c.localisation = c.loc_exemple || null; }
+      else { c.nom_complet = c.nom_client; c.tel_exemple = c.telephone; c.loc_exemple = c.localisation; c.nom_client = (c.nom_client || "").split(" ")[0]; c.telephone = null; c.localisation = null; }
+      dessiner();
+      Panier.notifier(c.numero + (relacher ? " remise dans les commandes disponibles" : " est à toi ✓"));
+      return;
+    }
+    const r = await sb.rpc(relacher ? "relacher_commande" : "prendre_commande", { p_commande_id: id });
+    if (r.error) { erreur(r.error); charger(); return; }
+    Panier.notifier(c.numero + (relacher ? " remise dans les commandes disponibles" : " est à toi ✓"));
+    await charger();
   }
 
   /* ---------- « Livrée » ---------- */
@@ -138,6 +175,16 @@
         liv.classList.remove("btn-confirme");
         liv.innerHTML = icone("coche") + "Livrée";
       }, 5000);
+    }
+    const pr = e.target.closest("[data-prendre]");
+    if (pr) { pr.disabled = true; pr.textContent = "Un instant…"; prendre(pr.dataset.prendre, false); return; }
+    const re = e.target.closest("[data-relacher]");
+    if (re) {
+      if (re.dataset.confirme) { re.disabled = true; prendre(re.dataset.relacher, true); return; }
+      re.dataset.confirme = "1";
+      re.textContent = "Sûr ? Touche encore (elle repart pour les autres)";
+      setTimeout(function () { if (re.isConnected && !re.disabled) { delete re.dataset.confirme; re.textContent = "Je ne peux pas la livrer"; } }, 5000);
+      return;
     }
     if (e.target.closest("[data-actualiser]")) { charger(); Panier.notifier("Liste à jour"); }
     if (e.target.closest("[data-reessayer]")) entrer(true);
@@ -177,15 +224,19 @@
     donnees = {
       nom: "Exemple Moussa",
       commandes: [
-        { id: "ex1", numero: "SM-1080", statut: "EN_ATTENTE", confiee_le: il(35), nom_client: "Exemple Fatou S.", telephone: "+221700000001",
+        { id: "ex1", numero: "SM-1080", statut: "EN_ATTENTE", a_moi: true, created_at: il(80), confiee_le: il(35), nom_client: "Exemple Fatou S.", telephone: "+221700000001",
           adresse: "Cité Exemple, villa 12", zone: "Rufisque", localisation: "https://maps.google.com/?q=14.716700,-17.273000", mode_paiement: "LIVRAISON",
           note: "Livrer après 18h", sous_total: 21900, reduction: 0, frais_livraison: 1000, total: 22900,
           lignes: [{ nom_produit: "Pack Complet", quantite: 1 }] },
-        { id: "ex2", numero: "SM-1079", statut: "EN_ATTENTE", confiee_le: il(20), nom_client: "Exemple Awa D.", telephone: "+221700000002",
+        { id: "ex2", numero: "SM-1081", statut: "EN_ATTENTE", a_moi: false, created_at: il(20), nom_client: "Exemple", nom_complet: "Exemple Awa D.", tel_exemple: "+221700000002",
           adresse: "Exemple, près de la pharmacie", zone: "Dakar", localisation: null, mode_paiement: "WAVE",
           note: null, sous_total: 11500, reduction: 500, frais_livraison: 2500, total: 14000,
           lignes: [{ nom_produit: "Hydropulseur dentaire", quantite: 1 }] },
-        { id: "ex3", numero: "SM-1077", statut: "VALIDEE", confiee_le: il(240), validee_le: il(90), nom_client: "Exemple Khady N.", telephone: "+221700000003",
+        { id: "ex4", numero: "SM-1082", statut: "EN_ATTENTE", a_moi: false, created_at: il(5), nom_client: "Exemple", nom_complet: "Exemple Mariama B.", tel_exemple: "+221700000004",
+          adresse: "Exemple, rond-point", zone: "Rufisque", localisation: null, mode_paiement: "LIVRAISON",
+          note: null, sous_total: 7900, reduction: 0, frais_livraison: 1000, total: 8900,
+          lignes: [{ nom_produit: "Brosse à dents électrique", quantite: 1 }] },
+        { id: "ex3", numero: "SM-1077", statut: "VALIDEE", a_moi: true, created_at: il(300), confiee_le: il(240), validee_le: il(90), nom_client: "Exemple Khady N.", telephone: "+221700000003",
           adresse: "Exemple", zone: "Rufisque", localisation: null, mode_paiement: "LIVRAISON",
           note: null, sous_total: 6500, reduction: 0, frais_livraison: 1000, total: 7500,
           lignes: [{ nom_produit: "Gratte-langue", quantite: 2 }] }
@@ -204,3 +255,8 @@
     }, 0);
   });
 })();
+
+/* Appli sur l'écran d'accueil (voir sw.js) */
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () { /* pas grave */ }); });
+}

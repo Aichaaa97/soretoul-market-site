@@ -15,3 +15,11 @@
 
 const SUPABASE_URL = "https://zifpfyixgjpwseefmyto.supabase.co";        // ex. "https://abcdefghijk.supabase.co"
 const SUPABASE_CLE_ANON = "sb_publishable_e_Rbpdblu03FNaOh8IdWpg_KDoBLCd3";   // ex. "eyJhbGciOiJIUzI1NiIsInR5cCI6..."
+
+/* ---------------------------------------------------------------------
+   Compteur de visites (Cloudflare Web Analytics, gratuit, sans cookies)
+   Colle ici le « token » donné par Cloudflare (c'est un code public, pas un secret).
+   Vide = pas de compteur. Il est ajouté par js/gabarit.js sur les pages
+   de la boutique (pas sur l'Admin ni l'Espace livreur).
+   --------------------------------------------------------------------- */
+const CLOUDFLARE_ANALYTICS_JETON = "";

@@ -7,6 +7,9 @@
   <meta name="theme-color" content="#0D2B8B">
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" type="image/png" href="images/logo-icone.png">
+  <link rel="manifest" href="admin.webmanifest">
+  <link rel="apple-touch-icon" href="images/icone-180.png">
+  <meta name="apple-mobile-web-app-title" content="Admin">
   <link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/site.css">
@@ -195,6 +198,13 @@
     <div class="admin-panneau" data-panneau="produits" hidden>
       <p class="admin-aide">Change un prix ou un stock, puis touche <b>Enregistrer</b> : le site est mis à jour tout de suite.</p>
 
+      <!-- « Préviens-moi » : clientes qui attendent un produit épuisé -->
+      <article class="admin-carte carte-alertes" data-carte-alertes hidden>
+        <h2>Clientes à prévenir <b class="compteur-onglet" data-nb-alertes></b></h2>
+        <p class="admin-aide">Elles ont touché « Préviens-moi » sur un produit épuisé. Quand il revient, touche <b>Écrire</b> (message déjà prêt), puis <b>Prévenue</b> pour l'enlever de la liste.</p>
+        <ul class="alertes-stock" data-liste-alertes></ul>
+      </article>
+
       <h2 class="titre-groupe">Mes produits <small>Soretoul Market</small></h2>
       <p class="admin-aide">Tout le prix de vente est ton chiffre d'affaires. <b>Coût d'achat</b> = achat + transport par pièce. <b>Emballage &amp; cadeaux</b> = ce que coûte chaque vente en plus (sachet 180 F, sticks offerts…). Le stock et le coût des articles d'un pack se calculent tout seuls. Ces coûts ne sont visibles que par toi.</p>
       <div class="liste-produits" data-liste-produits></div>
@@ -272,7 +282,7 @@
 <div class="fenetre-export fenetre-livreurs" data-fenetre-livreurs hidden>
   <div class="fenetre-export-boite" role="dialog" aria-modal="true" aria-labelledby="titre-livreurs">
     <h2 id="titre-livreurs">Mes livreurs</h2>
-    <p class="admin-aide">Chaque livreur voit <b>seulement les commandes que tu lui confies</b>, avec le montant à encaisser. Il ne voit jamais tes coûts, tes bénéfices ni ta caisse.</p>
+    <p class="admin-aide">Chaque livreur voit <b>toutes les commandes en attente</b> et touche « Je la prends » : elle disparaît alors de la liste des autres. Le téléphone de la cliente s'affiche seulement une fois prise. Il ne voit jamais tes coûts, tes bénéfices ni ta caisse. Tu peux aussi donner une commande à un livreur avec le menu « Livreur » de la commande.</p>
     <ul class="liste-livreurs" data-liste-livreurs></ul>
     <form class="form-livreur" data-form-livreur novalidate>
       <label>Ajouter un livreur (e-mail de son compte)<input name="email" type="email" inputmode="email" autocomplete="off" required placeholder="ex : moussa@gmail.com"></label>

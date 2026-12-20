@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Page affichée par GitHub quand une adresse n'existe pas.
+       Elle peut s'ouvrir depuis n'importe quel dossier (ex. /soretoul-market-site/a/b) :
+       cette ligne fait partir les chemins relatifs (css/, js/, images/) de la racine du site. -->
+  <script>
+    (function () {
+      var morceaux = location.pathname.split("/");
+      var racine = /\.github\.io$/.test(location.hostname) && morceaux[1] ? "/" + morceaux[1] + "/" : "/";
+      document.write('<base href="' + racine + '">');
+    })();
+  </script>
+  <title>Page introuvable · SORETOUL MARKET</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0D2B8B">
+  <link rel="icon" type="image/png" href="images/logo-icone.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="images/icone-180.png">
+  <meta name="apple-mobile-web-app-title" content="Soretoul">
+  <link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="introuvable">
+<!-- En-tête, menu, panier et pied de page : ajoutés par js/gabarit.js -->
+
+<main class="conteneur section page-introuvable">
+  <img class="introuvable-logo" src="images/logo-icone.png" alt="" width="120" height="101">
+  <h1>Oups, cette page <em>n'existe pas</em></h1>
+  <p>Le lien est peut-être mal écrit, ou ce produit n'est plus en ligne. Pas de souci : tous nos produits t'attendent dans la boutique.</p>
+  <div class="introuvable-actions">
+    <a class="btn btn-principal btn-large" href="boutique"><span data-icone="boutique"></span>Retour à la boutique</a>
+    <a class="btn btn-contour" href="./"><span data-icone="accueil"></span>Page d'accueil</a>
+    <a class="btn btn-whatsapp" data-lien="whatsapp" target="_blank" rel="noopener"><span data-icone="whatsapp"></span>Nous écrire sur WhatsApp</a>
+  </div>
+</main>
+
+<script src="js/infos.js"></script>
+<script src="js/catalogue.js"></script>
+<script src="js/config.js"></script>
+<script src="js/base-donnees.js"></script>
+<script src="js/gabarit.js"></script>
+<script src="js/produits-ui.js"></script>
+<script src="js/panier.js"></script>
+</body>
+</html>

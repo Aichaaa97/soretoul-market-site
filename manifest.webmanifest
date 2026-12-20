@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "SORETOUL MARKET",
+  "short_name": "Soretoul",
+  "description": "Hygiène dentaire et bien-être, livrés partout au Sénégal.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0D2B8B",
+  "icons": [
+    { "src": "images/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "images/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "images/icone-masquable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

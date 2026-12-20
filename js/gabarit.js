@@ -178,3 +178,21 @@ const PAGES_MENU = [
   menu.addEventListener("click", function (e) { if (e.target.closest("a")) basculer(false); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { basculer(false); ouvrirRecherche(false); } });
 })();
+
+/* ---------- Compteur de visites (Cloudflare Web Analytics) ----------
+   Seulement si le jeton est rempli dans js/config.js, et seulement sur le
+   vrai site (pas en test sur l'ordinateur). Aucun cookie. */
+(function () {
+  if (typeof CLOUDFLARE_ANALYTICS_JETON === "undefined" || !CLOUDFLARE_ANALYTICS_JETON) return;
+  if (!/^https:$/.test(location.protocol) || /^(localhost|127\.)/.test(location.hostname)) return;
+  const s = document.createElement("script");
+  s.defer = true;
+  s.src = "https://static.cloudflareinsights.com/beacon.min.js";
+  s.setAttribute("data-cf-beacon", JSON.stringify({ token: CLOUDFLARE_ANALYTICS_JETON }));
+  document.head.appendChild(s);
+})();
+
+/* ---------- Appli sur l'écran d'accueil (voir sw.js) ---------- */
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () { /* pas grave */ }); });
+}

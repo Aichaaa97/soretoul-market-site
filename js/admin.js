@@ -57,7 +57,7 @@
   };
   const CLE_PERIODE = "soretoul_admin_periode";
 
-  let donnees = { commandes: [], produits: [], profils: [], caisse: [], packs: [] };
+  let donnees = { commandes: [], produits: [], profils: [], caisse: [], packs: [], alertes: [] };
   let filtreStatut = "EN_ATTENTE";
   let periode = PERIODES[relire(CLE_PERIODE)] ? relire(CLE_PERIODE) : "mois";
 
@@ -108,12 +108,14 @@
     if (apercu) { dessinerTout(); return; }
     // Les fonctions *_admin donnent aussi les coûts d'achat et les commissions,
     // que les clients ne peuvent pas lire.
-    const [c, p, pr, ca, pk] = await Promise.all([
+    const [c, p, pr, ca, pk, al] = await Promise.all([
       sb.rpc("commandes_admin", { p_limite: 3000 }),
       sb.rpc("produits_admin"),
       sb.from("profiles").select("id, nom, telephone, quartier, email, accepte_marketing, role, created_at"),
       sb.from("caisse_mouvements").select("*").order("le"),
-      sb.from("pack_composants").select("pack_id, composant_id, quantite")
+      sb.from("pack_composants").select("pack_id, composant_id, quantite"),
+      // « Préviens-moi » : une erreur ici ne bloque pas le reste de l'Admin
+      sb.from("alertes_stock").select("id, produit_id, nom, telephone, created_at").is("prevenue_le", null).order("created_at")
     ]);
     const err = c.error || p.error || pr.error || ca.error || pk.error;
     if (err) { erreur(err); return; }
@@ -122,6 +124,7 @@
     donnees.profils = pr.data || [];
     donnees.caisse = ca.data || [];
     donnees.packs = pk.data || [];
+    donnees.alertes = al.error ? [] : (al.data || []);
     dessinerTout();
   }
 
@@ -129,6 +132,7 @@
     dessinerBord();
     dessinerCommandes();
     dessinerProduits();
+    dessinerAlertes();
     dessinerClients();
     const n = donnees.commandes.filter(function (c) { return c.statut === "EN_ATTENTE"; }).length;
     const pastille = $("[data-nb-attente]");
@@ -408,7 +412,7 @@
       return '<article class="commande commande-admin" data-id="' + c.id + '">' +
         '<div class="commande-tete"><b>' + echapper(c.numero) + "</b><span>" + (manuel ? dateCourte(c.created_at) : dateHeure(c.created_at)) + "</span>" +
           (manuel ? '<span class="etiquette-manuel">Ajoutée par toi</span>' : "") +
-          (c.livreur_id ? '<span class="etiquette-livreur">' + icone("livraison") + (c.statut === "VALIDEE" ? "Livrée par " : "") + echapper(nomLivreur(c.livreur_id)) + "</span>" : "") +
+          (c.livreur_id ? '<span class="etiquette-livreur">' + icone("livraison") + (c.statut === "VALIDEE" ? "Livrée par " : "Prise par ") + echapper(nomLivreur(c.livreur_id)) + "</span>" : "") +
           '<span class="statut statut-' + s.classe + '">' + s.texte + "</span></div>" +
         '<div class="commande-client">' +
           "<p><b>" + echapper(c.nom_client) + "</b>" + (c.telephone ? " · " + echapper(c.telephone) : "") + "</p>" +
@@ -427,11 +431,11 @@
           (manuel ? "" : "<li><span>Livraison</span><span>" + (c.frais_livraison === null ? "à confirmer" : formaterPrix(c.frais_livraison)) + "</span></li>") + "</ul>" +
         '<div class="commande-pied"><span>' + (b.reverser ? "Pour toi " + formaterPrix(b.soretoul) + " · à reverser " + formaterPrix(b.reverser) : "") + "</span><b>" + (c.reduction ? "Encaissé " + formaterPrix(c.total - c.reduction) : "Total " + formaterPrix(c.total)) + "</b></div>" +
         (c.statut === "EN_ATTENTE" && livreurs().length ? '<label class="champ-reduction champ-livreur">Livreur<select data-confier="' + c.id + '">' +
-          '<option value="">— Pas encore confiée —</option>' +
+          '<option value="">— Libre : tous les livreurs la voient —</option>' +
           livreurs().map(function (l) { return '<option value="' + echapper(l.id) + '"' + (l.id === c.livreur_id ? " selected" : "") + ">" + echapper(l.nom || l.email) + "</option>"; }).join("") +
           "</select></label>" : "") +
         (c.statut === "EN_ATTENTE" ? '<label class="champ-reduction">Réduction accordée (F)<input type="number" min="0" max="' + c.sous_total + '" step="100" inputmode="numeric" placeholder="0"' + (c.reduction ? ' value="' + Number(c.reduction) + '"' : "") + ' data-reduction="' + c.id + '"></label>' : "") +
-        (c.statut === "EN_ATTENTE" && c.livreur_id ? '<p class="admin-aide aide-livreur">Si c\'est le livreur qui touche « Livrée », la réduction gardée est celle enregistrée avec « Modifier »' + (c.reduction ? " (" + formaterPrix(c.reduction) + ")" : " (aucune)") + ".</p>" : "") +
+        (c.statut === "EN_ATTENTE" && livreurs().length ? '<p class="admin-aide aide-livreur">Si c\'est le livreur qui touche « Livrée », la réduction gardée est celle enregistrée avec « Modifier »' + (c.reduction ? " (" + formaterPrix(c.reduction) + ")" : " (aucune)") + ".</p>" : "") +
         '<div class="commande-actions">' +
           (telWa(c.telephone) ? '<a class="btn btn-whatsapp" href="https://wa.me/' + telWa(c.telephone) + "?text=" + encodeURIComponent(messageClient(c)) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Écrire</a>" +
             '<a class="btn btn-contour" href="tel:+' + telWa(c.telephone) + '">' + icone("telephone") + "Appeler</a>" : "") +
@@ -475,8 +479,9 @@
   }
 
   /* ---------- Livreurs ----------
-     Tu confies une commande confirmée à un livreur : il la voit sur sa page
-     (livreur.html) et touche « Livrée » lui-même. */
+     Chaque livreur voit toutes les commandes en attente pas encore prises
+     (livreur.html), touche « Je la prends » puis « Livrée ». Ici, tu peux
+     aussi donner toi-même une commande à un livreur, ou la remettre libre. */
   async function confier(id, livreurId) {
     const c = donnees.commandes.find(function (x) { return x.id === id; });
     if (!c) return;
@@ -487,7 +492,7 @@
     c.livreur_id = livreurId || null;
     c.confiee_le = livreurId ? new Date().toISOString() : null;
     dessinerCommandes();
-    Panier.notifier(c.numero + (livreurId ? " confiée à " + nomLivreur(livreurId) : " n'est plus confiée"));
+    Panier.notifier(c.numero + (livreurId ? " donnée à " + nomLivreur(livreurId) : " est libre : tous les livreurs la voient"));
   }
   document.addEventListener("change", function (e) {
     const s = e.target.closest("[data-confier]");
@@ -808,6 +813,37 @@
     return infoCalcul("Stock du pack", pluriel(n, "pack") + " possible" + (n > 1 ? "s" : ""),
       limites.length ? (n ? "Limité par " : "Épuisé : ") + limites.join(", ") : "");
   }
+
+  /* ---------- « Préviens-moi » : clientes à prévenir au retour d'un produit ---------- */
+  function dessinerAlertes() {
+    const liste = donnees.alertes || [];
+    $("[data-carte-alertes]").hidden = !liste.length;
+    $("[data-nb-alertes]").textContent = liste.length || "";
+    $("[data-liste-alertes]").innerHTML = liste.map(function (a) {
+      const p = produitParId(a.produit_id);
+      const nomP = p ? p.nom : "un produit";
+      const dispo = p && (p.est_pack ? p.stock_disponible : p.stock_restant) > 0;
+      const msg = "Bonjour" + (a.nom ? " " + a.nom : "") + ", ici SORETOUL MARKET 😊 Bonne nouvelle : « " + nomP + " » est de retour ! Tu peux le commander sur le site ou en répondant à ce message.";
+      return "<li><span><b>" + echapper(a.nom || "Cliente") + " · " + echapper(a.telephone) + "</b><small>Attend : " + echapper(nomP) +
+          (dispo ? " · <b>de nouveau en stock</b>" : " · toujours épuisé") + " · depuis le " + dateCourte(a.created_at) + "</small></span>" +
+        '<span class="alertes-stock-actions">' +
+          (telWa(a.telephone) ? '<a class="btn btn-whatsapp" href="https://wa.me/' + telWa(a.telephone) + "?text=" + encodeURIComponent(msg) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Écrire</a>" : "") +
+          '<button class="btn btn-contour" type="button" data-alerte-prevenue="' + a.id + '">' + icone("coche") + "Prévenue</button>" +
+        "</span></li>";
+    }).join("");
+  }
+  document.addEventListener("click", async function (e) {
+    const b = e.target.closest("[data-alerte-prevenue]");
+    if (!b) return;
+    const id = Number(b.dataset.alertePrevenue);
+    if (!apercu) {
+      const r = await sb.from("alertes_stock").update({ prevenue_le: new Date().toISOString() }).eq("id", id);
+      if (r.error) { erreur(r.error); return; }
+    }
+    donnees.alertes = donnees.alertes.filter(function (a) { return a.id !== id; });
+    dessinerAlertes();
+    Panier.notifier("Cliente prévenue ✓");
+  });
 
   function dessinerProduits() {
     const propres = donnees.produits.filter(function (p) { return !estPartenaire(p); });
@@ -1296,7 +1332,8 @@
     Object.keys(COMPOSITION_EXEMPLE).forEach(function (id) {
       COMPOSITION_EXEMPLE[id].forEach(function (c) { packs.push({ pack_id: Number(id), composant_id: c, quantite: 1 }); });
     });
-    donnees = { commandes: reel ? [] : ex.commandes, produits: ex.produits, profils: [{ id: "l1", nom: "Exemple Moussa", email: "moussa@exemple.sn", role: "livreur" }, { id: "l2", nom: "Exemple Ibou", email: "ibou@exemple.sn", role: "livreur" }], caisse: reel ? [] : ex.caisse, packs: packs };
+    donnees = { commandes: reel ? [] : ex.commandes, produits: ex.produits, profils: [{ id: "l1", nom: "Exemple Moussa", email: "moussa@exemple.sn", role: "livreur" }, { id: "l2", nom: "Exemple Ibou", email: "ibou@exemple.sn", role: "livreur" }], caisse: reel ? [] : ex.caisse, packs: packs,
+      alertes: reel ? [] : [{ id: 1, produit_id: (ex.produits.find(function (p) { return !p.est_pack && p.type_vente !== "commission"; }) || {}).id, nom: "Exemple Ndèye", telephone: "+221700000009", created_at: new Date(Date.now() - 3 * 864e5).toISOString() }] };
     if (reel) {
       donnees.produits.forEach(function (p) {
         const c = reel.couts[p.slug];
@@ -1375,3 +1412,8 @@
     }, 0);
   });
 })();
+
+/* Appli sur l'écran d'accueil (voir sw.js) */
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () { /* pas grave */ }); });
+}

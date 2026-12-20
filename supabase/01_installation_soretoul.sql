@@ -1345,10 +1345,13 @@ grant  execute on function public.export_google_sheet(text) to anon, authenticat
 
 -- =====================================================================
 --  ESPACE LIVREUR (page livreur.html)
---  - Toi (admin) : tu nommes un livreur avec l'e-mail de son compte, puis
---    tu lui confies les commandes confirmées.
---  - Le livreur voit SEULEMENT les commandes qui lui sont confiées (client,
---    téléphone, adresse, articles, montant) : jamais les coûts ni la caisse.
+--  - Toi (admin) : tu nommes un livreur avec l'e-mail de son compte.
+--  - Chaque livreur voit TOUTES les commandes en attente pas encore prises
+--    (quartier, articles, montant) et touche « Je la prends » : elle
+--    disparaît alors de la liste des autres livreurs. Le téléphone et la
+--    localisation de la cliente s'affichent seulement une fois prise.
+--  - Tu peux aussi donner une commande à un livreur depuis l'Admin.
+--  - Jamais les coûts, les bénéfices ni la caisse.
 --  - Il touche « Livrée » : même calcul que ton bouton (stock retiré).
 -- =====================================================================
 
@@ -1418,7 +1421,8 @@ begin
    where id = p_commande_id;
 end $$;
 
--- LIVREUR : ses commandes à livrer + celles livrées aujourd'hui (heure de Dakar)
+-- LIVREUR : les commandes en attente pas encore prises, les siennes,
+-- et celles qu'il a livrées aujourd'hui (heure de Dakar)
 create or replace function public.commandes_livreur()
 returns json language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -1429,20 +1433,61 @@ begin
   end if;
   return json_build_object(
     'nom', (select nullif(nom, '') from public.profiles where id = v_moi),
-    'commandes', coalesce((select json_agg(x order by x.statut, x.confiee_le) from (
+    'commandes', coalesce((select json_agg(x order by x.statut, x.a_moi desc, x.created_at) from (
         select c.id, c.numero, c.statut, c.created_at, c.confiee_le, c.validee_le,
-               c.nom_client, c.telephone, c.adresse, c.localisation, c.zone, c.mode_paiement, c.note,
+               coalesce(c.livreur_id = v_moi, false) as a_moi,
+               -- Pas encore prise : prénom seulement, ni téléphone ni localisation
+               case when c.livreur_id = v_moi then c.nom_client else split_part(trim(c.nom_client), ' ', 1) end as nom_client,
+               case when c.livreur_id = v_moi then c.telephone end as telephone,
+               case when c.livreur_id = v_moi then c.localisation end as localisation,
+               c.adresse, c.zone, c.mode_paiement, c.note,
                c.sous_total, c.reduction, c.frais_livraison, c.total,
                (select coalesce(json_agg(json_build_object('nom_produit', l.nom_produit, 'quantite', l.quantite)
                          order by l.id), '[]'::json)
                   from public.commande_lignes l where l.commande_id = c.id) as lignes
           from public.commandes c
-         where c.livreur_id = v_moi
-           and (c.statut = 'EN_ATTENTE'
-                or (c.statut = 'VALIDEE'
-                    and (c.validee_le at time zone 'Africa/Dakar')::date = (now() at time zone 'Africa/Dakar')::date))
+         where (c.statut = 'EN_ATTENTE' and (c.livreur_id is null or c.livreur_id = v_moi))
+            or (c.livreur_id = v_moi and c.statut = 'VALIDEE'
+                and (c.validee_le at time zone 'Africa/Dakar')::date = (now() at time zone 'Africa/Dakar')::date)
       ) x), '[]'::json)
   );
+end $$;
+
+-- LIVREUR : « Je la prends » (si aucun autre livreur ne l'a prise avant)
+create or replace function public.prendre_commande(p_commande_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_c public.commandes;
+begin
+  if not public.is_livreur() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  -- « for update » : si deux livreurs touchent en même temps, un seul l'obtient
+  select * into v_c from public.commandes where id = p_commande_id for update;
+  if not found then raise exception 'Commande introuvable.'; end if;
+  if v_c.statut <> 'EN_ATTENTE' then
+    raise exception 'Cette commande n''est plus en attente.';
+  end if;
+  if v_c.livreur_id = (select auth.uid()) then return; end if;
+  if v_c.livreur_id is not null then
+    raise exception 'Un autre livreur a déjà pris cette commande.';
+  end if;
+  update public.commandes set livreur_id = (select auth.uid()), confiee_le = now()
+   where id = p_commande_id;
+end $$;
+
+-- LIVREUR : « Je ne peux pas la livrer » (elle revient dans la liste de tous)
+create or replace function public.relacher_commande(p_commande_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_livreur() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  update public.commandes set livreur_id = null, confiee_le = null
+   where id = p_commande_id and livreur_id = (select auth.uid()) and statut = 'EN_ATTENTE';
+  if not found then
+    raise exception 'Cette commande n''est pas à toi ou n''est plus en attente.';
+  end if;
 end $$;
 
 -- LIVREUR : « Livrée » (seulement une commande qui lui est confiée)
@@ -1454,7 +1499,7 @@ begin
   end if;
   if not exists (select 1 from public.commandes
                   where id = p_commande_id and livreur_id = (select auth.uid())) then
-    raise exception 'Cette commande ne t''est pas confiée.';
+    raise exception 'Touche d''abord « Je la prends » : cette commande n''est pas encore à toi.';
   end if;
   -- Même calcul que le bouton « Livrée » de l'admin ; la réduction déjà notée est gardée
   perform public.livrer_interne(p_commande_id, null);
@@ -1466,6 +1511,8 @@ revoke execute on function public.retirer_livreur(uuid)             from public,
 revoke execute on function public.confier_commande(uuid, uuid)      from public, anon;
 revoke execute on function public.commandes_livreur()               from public, anon;
 revoke execute on function public.livreur_livrer(uuid)              from public, anon;
+revoke execute on function public.prendre_commande(uuid)            from public, anon;
+revoke execute on function public.relacher_commande(uuid)           from public, anon;
 revoke execute on function public.livrer_interne(uuid, integer)     from public, anon, authenticated;
 grant  execute on function public.is_livreur()                      to authenticated;
 grant  execute on function public.nommer_livreur(text)              to authenticated;
@@ -1473,3 +1520,59 @@ grant  execute on function public.retirer_livreur(uuid)             to authentic
 grant  execute on function public.confier_commande(uuid, uuid)      to authenticated;
 grant  execute on function public.commandes_livreur()               to authenticated;
 grant  execute on function public.livreur_livrer(uuid)              to authenticated;
+grant  execute on function public.prendre_commande(uuid)            to authenticated;
+grant  execute on function public.relacher_commande(uuid)           to authenticated;
+
+-- =====================================================================
+--  « PRÉVIENS-MOI » : une cliente laisse son numéro sur un produit épuisé.
+--  Tu vois la liste dans l'Admin (Produits & stock) et tu la préviens
+--  sur WhatsApp quand le produit revient. Personne d'autre ne la voit.
+-- =====================================================================
+create table if not exists public.alertes_stock (
+  id          bigint generated always as identity primary key,
+  produit_id  bigint not null references public.produits(id) on delete cascade,
+  nom         text check (nom is null or char_length(nom) <= 60),
+  telephone   text not null check (telephone ~ '^\+?[0-9]{8,15}$'),
+  created_at  timestamptz not null default now(),
+  prevenue_le timestamptz
+);
+create unique index if not exists alertes_stock_unique
+  on public.alertes_stock (produit_id, telephone) where prevenue_le is null;
+alter table public.alertes_stock enable row level security;
+revoke all on public.alertes_stock from anon, authenticated;
+grant select, update, delete on public.alertes_stock to authenticated;
+drop policy if exists "alertes : admin seulement" on public.alertes_stock;
+create policy "alertes : admin seulement" on public.alertes_stock
+  for all to authenticated
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- Le site appelle cette fonction (même sans compte) : elle vérifie tout
+create or replace function public.demander_alerte_stock(p_slug text, p_telephone text, p_nom text default null)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_tel text := regexp_replace(coalesce(p_telephone, ''), '[^0-9+]', '', 'g');
+  v_id  bigint;
+begin
+  if v_tel ~ '^[0-9]{9}$' then
+    v_tel := '+221' || v_tel;
+  end if;
+  if v_tel !~ '^\+?[0-9]{8,15}$' then
+    raise exception 'Vérifie ton numéro de téléphone.';
+  end if;
+  select id into v_id from public.produits where slug = p_slug and actif;
+  if not found then
+    raise exception 'Ce produit n''existe plus.';
+  end if;
+  -- Anti-spam
+  if (select count(*) from public.alertes_stock
+       where telephone = v_tel and created_at > now() - interval '1 day') >= 10
+     or (select count(*) from public.alertes_stock
+          where created_at > now() - interval '1 hour') >= 200 then
+    raise exception 'Trop de demandes pour le moment. Écris-nous plutôt sur WhatsApp.';
+  end if;
+  insert into public.alertes_stock (produit_id, nom, telephone)
+  values (v_id, nullif(left(trim(coalesce(p_nom, '')), 60), ''), v_tel)
+  on conflict (produit_id, telephone) where prevenue_le is null do nothing;
+end $$;
+revoke execute on function public.demander_alerte_stock(text, text, text) from public;
+grant  execute on function public.demander_alerte_stock(text, text, text) to anon, authenticated;

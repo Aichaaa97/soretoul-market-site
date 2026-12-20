@@ -668,6 +668,13 @@ p { margin: 0 0 1em; }
 .faq details[open] summary::after { transform: rotate(45deg); }
 .faq details p { margin: 0 0 16px; color: var(--gris-texte); font-size: .92rem; }
 .faq details a { color: var(--bleu); font-weight: 600; }
+/* Page introuvable (404.html) */
+.page-introuvable { max-width: 560px; text-align: center; padding-top: 48px; padding-bottom: 64px; }
+.introuvable-logo { width: 96px; height: auto; margin: 0 auto 16px; }
+.page-introuvable h1 { font-size: clamp(1.5rem, 6vw, 2.2rem); margin-bottom: 12px; }
+.page-introuvable p { color: var(--gris-texte); margin-bottom: 24px; }
+.introuvable-actions { display: grid; gap: 10px; }
+.faq-liste { margin: -6px 0 16px; padding-left: 20px; color: var(--gris-texte); font-size: .92rem; line-height: 1.6; }
 .faq-zones { list-style: none; margin: 0 0 16px; padding: 0; font-size: .9rem; }
 .faq-zones li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--gris-bordure); }
 .faq-zones b { color: var(--bleu); white-space: nowrap; }
@@ -982,6 +989,21 @@ p { margin: 0 0 1em; }
 .etapes-livreur a { color: var(--bleu); font-weight: 600; overflow-wrap: anywhere; }
 .fenetre-livreurs .btn-whatsapp { width: 100%; margin-bottom: 8px; }
 
+/* « Préviens-moi » (produit épuisé) : au-dessus du bouton rond WhatsApp */
+.fenetre-previens { z-index: 1000; }
+.btn-previens .icone { color: var(--cyan); }
+.form-previens { display: grid; gap: 10px; }
+.form-previens label { display: block; font-size: .82rem; font-weight: 600; color: var(--texte); }
+.form-previens input { display: block; width: 100%; margin-top: 4px; height: 46px; padding: 0 12px; border: 2px solid var(--gris-bordure); border-radius: 10px; font: inherit; font-size: 16px; background: var(--gris-clair); color: var(--texte); }
+.form-previens input:focus { outline: none; border-color: var(--bleu); background: var(--blanc); }
+.form-previens .fenetre-export-fermer { width: 100%; }
+.alertes-stock { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.alertes-stock li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--gris-bordure); border-radius: 12px; font-size: .86rem; }
+.alertes-stock li span { display: flex; flex-direction: column; min-width: 0; }
+.alertes-stock small { color: var(--gris-texte); }
+.alertes-stock .btn { min-height: 38px; padding: 6px 12px; font-size: .8rem; }
+.alertes-stock-actions { display: flex; gap: 6px; }
+
 /* Espace livreur (livreur.html) */
 .livreur-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 14px; }
 .livreur-tete h1 { font-size: 1.35rem; color: var(--bleu); }
@@ -996,6 +1018,9 @@ p { margin: 0 0 1em; }
 .livreur-actions .lien-carte-livreur, .livreur-actions .btn-large { grid-column: 1 / -1; }
 .livreur-actions .btn-large { min-height: 54px; font-size: 1.05rem; }
 .btn-confirme { background: var(--cyan) !important; }
+.statut-dispo { background: var(--bleu-pack); color: var(--bleu); }
+.livreur-actions .btn-relacher { grid-column: 1 / -1; min-height: 40px; font-size: .84rem; }
+.carte-dispo { border-style: dashed; }
 .carte-livree { opacity: .8; }
 .carte-livree .commande-lignes { margin-bottom: 0; }
 .ligne-reduction span:last-child { color: #00618A; font-weight: 600; }

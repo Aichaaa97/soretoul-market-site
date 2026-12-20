@@ -7,12 +7,15 @@
   <meta name="theme-color" content="#0D2B8B">
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" type="image/png" href="images/logo-icone.png">
+  <link rel="manifest" href="livreur.webmanifest">
+  <link rel="apple-touch-icon" href="images/icone-180.png">
+  <meta name="apple-mobile-web-app-title" content="Livreur">
   <link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/site.css">
 </head>
 <body class="page-admin page-livreur">
-<!-- Page réservée aux livreurs : ils voient seulement les commandes qui leur sont confiées. -->
+<!-- Page réservée aux livreurs : commandes en attente (« Je la prends »), leurs livraisons et « Livrée ». -->
 
 <header class="admin-entete">
   <div class="conteneur admin-entete-ligne">
@@ -57,7 +60,12 @@
       </div>
       <button class="btn btn-contour" type="button" data-actualiser>Actualiser</button>
     </div>
-    <div data-a-livrer></div>
+    <h2 class="livreur-intertitre">Mes livraisons <b data-nb-miennes></b></h2>
+    <div data-miennes></div>
+
+    <h2 class="livreur-intertitre">Commandes disponibles <b data-nb-dispo></b></h2>
+    <p class="admin-aide">Touche « Je la prends » : elle devient à toi et disparaît de la liste des autres livreurs.</p>
+    <div data-dispo></div>
 
     <h2 class="livreur-intertitre">Livrées aujourd'hui <b data-nb-livrees></b></h2>
     <p class="livreur-encaisse" data-encaisse hidden></p>

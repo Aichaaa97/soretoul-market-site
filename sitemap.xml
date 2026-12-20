@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Plan du site pour Google. À refaire si tu ajoutes un produit (demande à Claude). -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/</loc><lastmod>2026-12-20</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/boutique</loc><lastmod>2026-12-20</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/guides</loc><lastmod>2026-12-20</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/a-propos</loc><lastmod>2026-12-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/contact</loc><lastmod>2026-12-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/produit?p=pack-complet</loc><lastmod>2026-12-20</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/produit?p=pack-essentiel</loc><lastmod>2026-12-20</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/produit?p=pack-duo-hydro-brosse</loc><lastmod>2026-12-20</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/produit?p=pack-duo-hydro-gratte</loc><lastmod>2026-12-20</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/produit?p=hydropulseur</loc><lastmod>2026-12-20</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/produit?p=brosse-electrique</loc><lastmod>2026-12-20</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/produit?p=gratte-langue</loc><lastmod>2026-12-20</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/produit?p=sterilisateur</loc><lastmod>2026-12-20</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/produit?p=masseur</loc><lastmod>2026-12-20</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://aichaaa97.github.io/soretoul-market-site/produit?p=lampe-led</loc><lastmod>2026-12-20</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+</urlset>

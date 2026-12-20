@@ -124,5 +124,22 @@ const Base = (function () {
     });
   }
 
-  return { active: active, passerCommande: passerCommande, jetonClient: jetonClient };
+  /* ---------- 3. « Préviens-moi » (produit épuisé) ----------
+     Même réponse que passerCommande : err.metier = message à montrer. */
+  function demanderAlerte(a) {
+    return fetch(SUPABASE_URL + "/rest/v1/rpc/demander_alerte_stock", {
+      method: "POST",
+      headers: entetes(jetonClient()),
+      body: JSON.stringify({ p_slug: a.slug, p_telephone: a.telephone, p_nom: a.nom || null })
+    }).then(function (r) {
+      if (r.ok) return true;
+      return r.json().catch(function () { return {}; }).then(function (corps) {
+        const err = new Error(corps.message || "Erreur");
+        err.metier = r.status === 400 && corps.code === "P0001";
+        throw err;
+      });
+    });
+  }
+
+  return { active: active, passerCommande: passerCommande, demanderAlerte: demanderAlerte, jetonClient: jetonClient };
 })();

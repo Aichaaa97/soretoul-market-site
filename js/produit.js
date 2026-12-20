@@ -82,7 +82,7 @@
       '<ul class="fiche-plus">' +
         "<li>" + icone("livraison") + "<span><b>Livraison</b> Rufisque " + formaterPrix(1000) + " · Dakar " + formaterPrix(2500) + " · zones éloignées " + formaterPrix(3000) + ". Régions : paiement avant l'envoi.</span></li>" +
         "<li>" + icone("paiement") + "<span><b>Paiement</b> à la livraison, Wave ou Orange Money</span></li>" +
-        "<li>" + icone("bouclier") + "<span><b>Garantie " + echapper(BOUTIQUE.garantie) + "</b> si le produit a un souci</span></li>" +
+        "<li>" + icone("bouclier") + "<span><b>Garantie " + echapper(BOUTIQUE.garantie) + "</b> : produit testé avant l'envoi, échange si souci (voir <a href=\"contact\">Contact</a>)</span></li>" +
       "</ul>" +
     "</div>";
 
@@ -117,9 +117,12 @@
   /* ---------- Barre fixe en bas : visible quand les boutons sortent de l'écran ---------- */
   const barre = document.querySelector("[data-barre-achat]");
   barre.innerHTML = '<div class="barre-achat-prix"><span>' + echapper(p.nom) + "</span><b>" + formaterPrix(p.prix) + "</b></div>" +
-    '<button class="btn btn-principal" type="button" data-ajouter="' + echapper(p.slug) + '"' + (rupture ? " disabled" : "") + ">" +
-    icone("panier") + (rupture ? "Indisponible" : "Ajouter au panier") + "</button>";
+    '<span data-barre-bouton>' + boutonBarre(rupture) + "</span>";
   barre.hidden = false;
+  function boutonBarre(r) {
+    return r ? '<button class="btn btn-contour btn-previens" type="button" data-previens="' + echapper(p.slug) + '">' + icone("horloge") + "Préviens-moi</button>"
+      : '<button class="btn btn-principal" type="button" data-ajouter="' + echapper(p.slug) + '">' + icone("panier") + "Ajouter au panier</button>";
+  }
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(function (e) {
       document.body.classList.toggle("barre-achat-visible", !e[0].isIntersecting && e[0].boundingClientRect.top < 0);
@@ -136,7 +139,7 @@
     const note = zoneFiche.querySelector(".fiche-stock");
     if (note) note.textContent = !p.partenaire && p.stock > 0 && p.stock <= 5 ? "Plus que " + p.stock + " en stock" : "";
     barre.querySelector(".barre-achat-prix b").textContent = formaterPrix(p.prix);
-    barre.querySelector("[data-ajouter]").disabled = r;
+    barre.querySelector("[data-barre-bouton]").innerHTML = boutonBarre(r);
   });
 
   /* ---------- Complète ta routine : 4 autres produits ---------- */
