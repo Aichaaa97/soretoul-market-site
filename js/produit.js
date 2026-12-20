@@ -41,10 +41,7 @@
     '<span aria-hidden="true">›</span><span aria-current="page">' + echapper(p.nom) + "</span>";
 
   // Message pré-rempli : nom, prix et lien direct vers cette fiche
-  function lienPartage() {
-    const lien = new URL("produit?p=" + encodeURIComponent(p.slug), location.href).href;
-    return "https://wa.me/?text=" + encodeURIComponent("Regarde ce produit sur SORETOUL MARKET : " + p.nom + " — " + formaterPrix(p.prix) + "\n" + lien);
-  }
+  function lienPartage() { return lienPartageProduit(p); }   // js/produits-ui.js
 
   zoneFiche.innerHTML =
     /* ----- Galerie ----- */

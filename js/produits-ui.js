@@ -8,6 +8,7 @@
    pack, étiquettes « Best-seller » et « 5 articles » AU-DESSUS du nom
    (plus rien n'est posé sur la photo), accroche + contenu.
    Petit cœur en haut à droite de la photo : ajouter aux favoris (js/favoris.js).
+   Juste en dessous : « Partager » (WhatsApp sans numéro).
    ===================================================================== */
 
 /* Message WhatsApp déjà écrit pour commander un article */
@@ -28,6 +29,13 @@ function boutonsAchat(p, rupture) {
   "</div>";
 }
 
+/* « Partager » : WhatsApp s'ouvre SANS numéro (la cliente choisit le contact),
+   avec le nom, le prix et le lien direct vers la fiche du produit */
+function lienPartageProduit(p) {
+  const lien = new URL("produit?p=" + encodeURIComponent(p.slug), location.href).href;
+  return "https://wa.me/?text=" + encodeURIComponent("Regarde ce produit sur SORETOUL MARKET : " + p.nom + " — " + formaterPrix(p.prix) + "\n" + lien);
+}
+
 function carteProduit(p, options) {
   options = options || {};
   const rupture = p.stock !== null && p.stock <= 0;   // null = stock non renseigné
@@ -38,6 +46,8 @@ function carteProduit(p, options) {
       '<a href="' + lien + '" tabindex="-1"><img src="' + echapper(p.image) + '" alt="' + echapper(p.nom) + '" loading="lazy"' +
         (pack ? ' width="600" height="450"' : ' width="450" height="450"') + "></a>" +
       (typeof boutonFavori === "function" ? boutonFavori(p) : "") +
+      // Petit bouton rond « Partager », juste sous le cœur
+      '<a class="carte-partager" href="' + echapper(lienPartageProduit(p)).replace(/"/g, "&quot;") + '" target="_blank" rel="noopener" aria-label="Partager ' + echapper(p.nom) + '" title="Partager">' + icone("partage") + "</a>" +
       (!pack && p.badge ? '<span class="carte-badge">' + echapper(p.badge) + "</span>" : "") +
       (rupture ? '<span class="carte-rupture">Rupture de stock</span>' : "") +
     "</div>" +
