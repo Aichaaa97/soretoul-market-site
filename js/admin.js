@@ -489,23 +489,65 @@
       " (" + formaterPrix(c.total) + "). Je vous confirme la livraison : à quelle heure êtes-vous disponible ?";
   }
 
+  /* Période (liste déroulante) : livrées → jour de livraison ; les autres → jour de commande */
+  function dateDeReference(c) { return c.statut === "VALIDEE" ? (c.validee_le || c.created_at) : c.created_at; }
+  function dansPeriode(iso, p) {
+    if (!p) return true;
+    if (!iso) return false;
+    const j = jour(iso), auj = aujourdhui();
+    if (p === "aujourdhui") return j === auj;
+    if (p === "hier") return j === decaler(auj, -1);
+    if (p === "7j") return j > decaler(auj, -7) && j <= auj;
+    if (p === "mois") return j.slice(0, 7) === auj.slice(0, 7);
+    if (p === "mois-dernier") return j.slice(0, 7) === decaler(auj.slice(0, 7) + "-01", -1).slice(0, 7);
+    if (p === "annee") return j.slice(0, 4) === auj.slice(0, 4);
+    if (p === "annee-derniere") return j.slice(0, 4) === String(Number(auj.slice(0, 4)) - 1);
+    return true;
+  }
+  // Date et heure complètes (pour une réclamation : « commandée le 12 déc. 2026 à 14:05 »)
+  function dateComplete(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Dakar" }) +
+      " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Dakar" });
+  }
+  function chiffres(t) { return String(t || "").replace(/\D/g, ""); }
+  // Recherche : nom, N°, adresse… et téléphone écrit n'importe comment (77 123 45 67, 771234567, +221…)
+  function correspond(c, q) {
+    if (sansAccents(c.numero + " " + c.nom_client + " " + (c.telephone || "") + " " + (c.adresse || "")).includes(q)) return true;
+    const qc = chiffres(q);
+    if (qc.length >= 4 && /^[\d\s+().-]+$/.test(q)) {
+      const cherche = qc.length > 9 ? qc.slice(-9) : qc;
+      return chiffres(c.telephone).includes(cherche) || chiffres(c.numero) === qc;
+    }
+    return false;
+  }
+
   function dessinerCommandes() {
     const q = sansAccents(($("[data-recherche-commande]").value || "").trim());
+    const periodeCommandes = $("[data-periode-commandes]").value;
+    // Une recherche (réclamation) cherche dans TOUTES les commandes, quels que soient le statut et la date
     const liste = donnees.commandes.filter(function (c) {
+      if (q) return correspond(c, q);
       if (filtreStatut && c.statut !== filtreStatut) return false;
-      if (!q) return true;
-      return sansAccents(c.numero + " " + c.nom_client + " " + (c.telephone || "") + " " + (c.adresse || "")).includes(q);
+      return dansPeriode(dateDeReference(c), periodeCommandes);
     });
+    $("[data-resultat-commandes]").textContent = q
+      ? (liste.length ? pluriel(liste.length, "commande") + " trouvée" + (liste.length > 1 ? "s" : "") + " (recherche dans toutes les commandes)" : "")
+      : pluriel(liste.length, "commande");
     document.querySelectorAll("[data-statut]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.statut === filtreStatut ? "true" : "false"); });
     $("[data-liste-commandes]").innerHTML = liste.length ? liste.map(function (c) {
       const s = STATUTS[c.statut];
       const b = bilan([c]);
       const manuel = c.canal === "MANUEL";
       return '<article class="commande commande-admin" data-id="' + c.id + '">' +
-        '<div class="commande-tete"><b>' + echapper(c.numero) + "</b><span>" + (manuel ? dateCourte(c.created_at) : dateHeure(c.created_at)) + "</span>" +
+        '<div class="commande-tete"><b>' + echapper(c.numero) + "</b>" +
           (manuel ? '<span class="etiquette-manuel">Ajoutée par toi</span>' : "") +
           (c.livreur_id ? '<span class="etiquette-livreur">' + icone("livraison") + (c.statut === "VALIDEE" ? "Livrée par " : "Prise par ") + echapper(nomLivreur(c.livreur_id)) + "</span>" : "") +
           '<span class="statut statut-' + s.classe + '">' + s.texte + "</span></div>" +
+        // Dates complètes : utiles en cas de réclamation
+        '<p class="commande-dates">' + (manuel ? "Vente du " + dateCourte(c.created_at) : "Commandée le " + dateComplete(c.created_at)) +
+          (c.statut === "VALIDEE" && c.validee_le && !manuel ? "<br>Livrée le " + dateComplete(c.validee_le) : "") +
+          (c.statut === "ANNULEE" && c.annulee_le ? "<br>Annulée le " + dateComplete(c.annulee_le) : "") + "</p>" +
         '<div class="commande-client">' +
           "<p><b>" + echapper(c.nom_client) + "</b>" + (c.telephone ? " · " + echapper(c.telephone) : "") + "</p>" +
           (c.adresse ? "<p>" + icone("lieu") + echapper(c.adresse) + (c.zone ? " — " + echapper(c.zone) : "") + "</p>" : "") +
@@ -541,7 +583,7 @@
             '<button class="btn btn-annuler" type="button" data-annuler="' + c.id + '">Annuler</button>' : "") +
         "</div>" +
       "</article>";
-    }).join("") : '<p class="admin-vide">Aucune commande ici.</p>';
+    }).join("") : '<p class="admin-vide">' + (q ? "Aucune commande trouvée avec « " + echapper($("[data-recherche-commande]").value.trim()) + " ». Vérifie le numéro." : "Aucune commande ici pour cette période.") + "</p>";
   }
 
   async function changerStatut(id, action) {
@@ -1400,6 +1442,7 @@
     if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ouvrirOnglet(t.dataset.aller); }
   });
   $("[data-recherche-commande]").addEventListener("input", dessinerCommandes);
+  $("[data-periode-commandes]").addEventListener("change", dessinerCommandes);
   $("[data-recherche-client]").addEventListener("input", dessinerClients);
   $("[data-periode]").addEventListener("change", function (e) {
     periode = e.target.value;

@@ -23,6 +23,36 @@
   let minuteur = null;
 
   function montrer(vue) { document.querySelectorAll("[data-vue]").forEach(function (v) { v.hidden = v.dataset.vue !== vue; }); }
+  // « à 17:30 » aujourd'hui ; sinon « le 12 déc. 2026 à 17:30 »
+  function quand(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (d.toDateString() === new Date().toDateString()) return "à " + heure(iso);
+    return "le " + d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) + " à " + heure(iso);
+  }
+  function jourDe(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function dansPeriode(iso, p) {
+    if (!p) return true;
+    if (!iso) return false;
+    const j = jourDe(new Date(iso)), maintenant = new Date();
+    const auj = jourDe(maintenant);
+    if (p === "aujourdhui") return j === auj;
+    if (p === "hier") return j === jourDe(new Date(maintenant.getTime() - 864e5));
+    if (p === "7j") return j > jourDe(new Date(maintenant.getTime() - 7 * 864e5)) && j <= auj;
+    if (p === "mois") return j.slice(0, 7) === auj.slice(0, 7);
+    return true;
+  }
+  function sansAccents(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+  function correspond(c, q) {
+    if (sansAccents(c.numero + " " + c.nom_client + " " + (c.telephone || "") + " " + (c.adresse || "") + " " + (c.zone || "")).includes(q)) return true;
+    const qc = q.replace(/\D/g, "");
+    if (qc.length >= 4 && /^[\d\s+().-]+$/.test(q)) {
+      const cherche = qc.length > 9 ? qc.slice(-9) : qc;
+      return String(c.telephone || "").replace(/\D/g, "").includes(cherche) || c.numero.replace(/\D/g, "") === qc;
+    }
+    return false;
+  }
+  function pluriel(n, mot) { return n + " " + mot + (n > 1 ? "s" : ""); }
   function heure(iso) { return iso ? new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""; }
   // Numéro pour WhatsApp / appel : chiffres seulement, avec l'indicatif du Sénégal (221)
   function telWa(tel) {
@@ -70,7 +100,7 @@
       ? '<p class="livreur-montant"><span>À encaisser</span><b>' + formaterPrix(montant) + transport + "</b></p>"
       : '<p class="livreur-montant livreur-montant-mobile"><span>Paiement prévu : ' + (PAIEMENTS[c.mode_paiement] || c.mode_paiement) + "</span><b>" + formaterPrix(montant) + transport + "</b></p>" +
         (amoi ? '<p class="admin-aide">Paiement par mobile : vérifie avec SORETOUL MARKET que c\'est bien payé avant de remettre le colis.</p>' : "");
-    const etat = livree ? ["livree", "Livrée", "Livrée à " + heure(c.validee_le)]
+    const etat = livree ? ["livree", "Livrée", "Livrée " + quand(c.validee_le)]
       : amoi ? ["attente", "En route", "En route depuis " + heure(c.confiee_le || c.created_at)]
       : ["dispo", "Disponible", "Commandée à " + heure(c.created_at)];
     let actions = "";
@@ -127,8 +157,14 @@
       .sort(recentesDabord(function (c) { return c.confiee_le || c.created_at; }));
     const dispo = donnees.commandes.filter(function (c) { return c.statut === "EN_ATTENTE" && !c.a_moi; })
       .sort(recentesDabord(function (c) { return c.created_at; }));
-    const livrees = donnees.commandes.filter(function (c) { return c.statut === "VALIDEE"; })
-      .sort(recentesDabord(function (c) { return c.validee_le || c.created_at; }));
+    // Livrées : la période choisie, ou une recherche dans toutes ses livraisons
+    const q = sansAccents(($("[data-recherche-livrees]").value || "").trim());
+    const periodeLivrees = $("[data-periode-livrees]").value;
+    const livrees = donnees.commandes.filter(function (c) {
+      if (c.statut !== "VALIDEE") return false;
+      return q ? correspond(c, q) : dansPeriode(c.validee_le || c.created_at, periodeLivrees);
+    }).sort(recentesDabord(function (c) { return c.validee_le || c.created_at; }));
+    const nomPeriode = q ? "" : " (" + ($("[data-periode-livrees]").selectedOptions[0] || {}).text.toLowerCase() + ")";
     $("[data-bonjour]").textContent = "Bonjour" + (donnees.nom ? " " + donnees.nom.split(" ")[0] : "") + " 👋";
     $("[data-resume]").textContent = (miennes.length ? miennes.length + (miennes.length > 1 ? " livraisons à faire" : " livraison à faire") : "Aucune livraison prise") +
       " · " + (dispo.length ? dispo.length + (dispo.length > 1 ? " commandes disponibles" : " commande disponible") : "rien de disponible");
@@ -139,12 +175,13 @@
     $("[data-dispo]").innerHTML = dispo.length ? dispo.map(carte).join("")
       : '<p class="admin-vide">Aucune commande disponible pour le moment. La liste se met à jour toute seule chaque minute.</p>';
     $("[data-nb-livrees]").textContent = livrees.length;
-    $("[data-livrees]").innerHTML = livrees.length ? livrees.map(carte).join("") : '<p class="admin-vide">Pas encore de livraison aujourd\'hui.</p>';
+    $("[data-livrees]").innerHTML = livrees.length ? livrees.map(carte).join("")
+      : '<p class="admin-vide">' + (q ? "Aucune livraison trouvée. Vérifie le numéro." : "Aucune livraison pour cette période.") + "</p>";
     // Argent reçu en main propre aujourd'hui (paiement à la livraison) : à remettre à SORETOUL
     const especes = livrees.filter(function (c) { return c.mode_paiement === "LIVRAISON"; });
     const encaisse = $("[data-encaisse]");
     encaisse.hidden = !especes.length;
-    encaisse.innerHTML = especes.length ? "Argent encaissé à la livraison aujourd'hui : <b>" + formaterPrix(especes.reduce(function (t, c) { return t + aEncaisser(c); }, 0)) + "</b>" : "";
+    encaisse.innerHTML = especes.length ? pluriel(livrees.length, "livraison") + (q ? (livrees.length > 1 ? " trouvées" : " trouvée") : nomPeriode) + " · argent encaissé à la livraison : <b>" + formaterPrix(especes.reduce(function (t, c) { return t + aEncaisser(c); }, 0)) + "</b>" : "";
     // Premier affichage : « En route » s'il a déjà des livraisons, sinon « À prendre »
     montrerOnglet(onglet || (miennes.length ? "miennes" : "dispo"));
     document.title = (miennes.length + dispo.length ? "(" + (miennes.length + dispo.length) + ") " : "") + "Livreur · SORETOUL MARKET";
@@ -187,6 +224,9 @@
     Panier.notifier(c.numero + " : livrée ✓ Merci !");
     charger();
   }
+
+  $("[data-periode-livrees]").addEventListener("change", function () { dessiner(); });
+  $("[data-recherche-livrees]").addEventListener("input", function () { dessiner(); });
 
   document.addEventListener("click", function (e) {
     const liv = e.target.closest("[data-livrer]");

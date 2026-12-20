@@ -197,7 +197,17 @@
           <button type="button" data-statut="ANNULEE" aria-pressed="false">Annulées</button>
           <button type="button" data-statut="" aria-pressed="false">Toutes</button>
         </div>
-        <input class="admin-recherche" type="search" placeholder="N°, nom ou téléphone" aria-label="Chercher une commande" data-recherche-commande>
+        <select class="admin-choix-periode" aria-label="Période des commandes" data-periode-commandes>
+          <option value="">Toutes les dates</option>
+          <option value="aujourdhui">Aujourd'hui</option>
+          <option value="hier">Hier</option>
+          <option value="7j">7 derniers jours</option>
+          <option value="mois">Ce mois-ci</option>
+          <option value="mois-dernier">Le mois dernier</option>
+          <option value="annee">Cette année</option>
+          <option value="annee-derniere">L'année passée</option>
+        </select>
+        <input class="admin-recherche" type="search" placeholder="Chercher : téléphone, nom ou N°" aria-label="Chercher une commande" data-recherche-commande>
         <button class="btn btn-principal" type="button" data-ouvrir-vente>+ Ajouter une vente</button>
         <button class="btn btn-contour" type="button" data-ouvrir-livreurs><span data-icone="livraison"></span>Livreurs</button>
         <button class="btn btn-contour" type="button" data-export="commandes">Exporter (Excel)</button>
@@ -229,6 +239,7 @@
           <button class="btn btn-contour" type="button" data-fermer-vente>Fermer</button>
         </div>
       </form>
+      <p class="admin-resultat" data-resultat-commandes aria-live="polite"></p>
       <div class="liste-commandes" data-liste-commandes></div>
     </div>
 

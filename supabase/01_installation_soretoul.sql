@@ -1450,8 +1450,10 @@ begin
                   from public.commande_lignes l where l.commande_id = c.id) as lignes
           from public.commandes c
          where (c.statut = 'EN_ATTENTE' and (c.livreur_id is null or c.livreur_id = v_moi))
-            or (c.livreur_id = v_moi and c.statut = 'VALIDEE'
-                and (c.validee_le at time zone 'Africa/Dakar')::date = (now() at time zone 'Africa/Dakar')::date)
+            -- Toutes SES livraisons faites (les 1000 dernières), pour l'historique et les réclamations
+            or c.id in (select d.id from public.commandes d
+                         where d.livreur_id = v_moi and d.statut = 'VALIDEE'
+                         order by d.validee_le desc nulls last limit 1000)
       ) x), '[]'::json)
   );
 end $$;
@@ -1937,10 +1939,14 @@ exception when others then
 end $$;
 revoke execute on function public.push_reveiller() from public, anon, authenticated;
 
--- Chaque nouvelle commande -> un message « Nouvelle commande » pour tout le monde
+-- Chaque nouvelle commande du site -> un message « Nouvelle commande » pour tout le monde
 create or replace function public.push_nouvelle_commande()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
+  -- « + Ajouter une vente » (Admin) : c'est toi qui l'ajoutes, déjà livrée → pas de notification
+  if new.canal = 'MANUEL' or new.statut <> 'EN_ATTENTE' then
+    return new;
+  end if;
   begin
     -- Le texte est écrit au moment de l'envoi (le total est calculé juste après)
     insert into public.push_file (titre, commande_id, tag)
