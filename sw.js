@@ -34,7 +34,14 @@ self.addEventListener("activate", function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener("fetch", function (e) {
-  // Seulement l'ouverture d'une page ; tout le reste passe normalement par internet
+  // Fichiers du site (JS, CSS) : le téléphone vérifie toujours s'il y a une nouvelle version
+  // (sinon il garde l'ancienne jusqu'à 10 min, plus dans l'appli de l'écran d'accueil)
+  const url = new URL(e.request.url);
+  if (e.request.method === "GET" && url.origin === self.location.origin && /\.(js|css)$/.test(url.pathname)) {
+    e.respondWith(fetch(e.request, { cache: "no-cache" }).catch(function () { return fetch(e.request); }));
+    return;
+  }
+  // Ouverture d'une page ; tout le reste passe normalement par internet
   if (e.request.mode !== "navigate") return;
   e.respondWith(fetch(e.request).catch(function () {
     return new Response(PAGE_HORS_LIGNE, { headers: { "Content-Type": "text/html; charset=utf-8" } });
