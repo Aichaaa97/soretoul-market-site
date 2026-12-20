@@ -43,7 +43,7 @@ create table if not exists public.profiles (
   telephone         text,
   quartier          text,                 -- adresse de livraison habituelle
   email             text,
-  role              text not null default 'client' check (role in ('client', 'admin')),
+  role              text not null default 'client' check (role in ('client', 'admin', 'livreur')),
   accepte_marketing boolean not null default false,  -- accord pour recevoir les promos
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now()
@@ -193,8 +193,25 @@ alter table public.caisse_mouvements add column if not exists categorie text;
 alter table public.produits add column if not exists seuil_alerte integer not null default 5;
 -- Lien de carte envoyé par le client depuis le panier (facultatif)
 alter table public.commandes add column if not exists localisation text;
+-- Espace livreur : à qui la commande est confiée, et quand
+alter table public.commandes add column if not exists livreur_id uuid references public.profiles(id) on delete set null;
+alter table public.commandes add column if not exists confiee_le timestamptz;
+create index if not exists commandes_livreur_idx on public.commandes (livreur_id) where livreur_id is not null;
 do $$
+declare v_nom text;
 begin
+  -- Rôle « livreur » accepté dans les profils (en plus de client et admin)
+  for v_nom in select conname from pg_constraint
+                where conrelid = 'public.profiles'::regclass and contype = 'c'
+                  and pg_get_constraintdef(oid) ilike '%role%'
+                  and pg_get_constraintdef(oid) not ilike '%livreur%' loop
+    execute format('alter table public.profiles drop constraint %I', v_nom);
+  end loop;
+  if not exists (select 1 from pg_constraint where conrelid = 'public.profiles'::regclass
+                  and contype = 'c' and pg_get_constraintdef(oid) ilike '%livreur%') then
+    alter table public.profiles add constraint profiles_role_check
+      check (role in ('client', 'admin', 'livreur'));
+  end if;
   if not exists (select 1 from pg_constraint where conname = 'commandes_localisation_ok') then
     alter table public.commandes add constraint commandes_localisation_ok
       check (localisation is null or (localisation ~* '^https?://' and char_length(localisation) <= 500));
@@ -532,26 +549,24 @@ begin
     'mode_paiement', p_mode_paiement, 'lignes', v_res -> 'lignes');
 end $$;
 
--- ADMIN : « Livrée » = statut VALIDEE + stock retiré.
--- p_reduction : réduction accordée au client (0 si aucune)
-drop function if exists public.valider_commande(uuid);
-create or replace function public.valider_commande(p_commande_id uuid, p_reduction integer default 0)
+-- « Livrée » = statut VALIDEE + stock retiré (fonction interne, utilisée par
+-- l'admin et par le livreur : jamais appelable directement depuis le site).
+-- p_reduction : réduction accordée au client ; vide = garder celle déjà notée
+create or replace function public.livrer_interne(p_commande_id uuid, p_reduction integer default null)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   v_statut text;
   v_st     integer;
+  v_red    integer;
   r        record;
   v_reste  integer;
   v_nom    text;
 begin
-  if not public.is_admin() then
-    raise exception 'Accès refusé.' using errcode = '42501';
-  end if;
-
   -- « for update » bloque la commande : deux clics rapides ne retirent pas le stock deux fois
-  select statut, sous_total into v_statut, v_st from public.commandes where id = p_commande_id for update;
+  select statut, sous_total, reduction into v_statut, v_st, v_red from public.commandes where id = p_commande_id for update;
   if not found then raise exception 'Commande introuvable.'; end if;
-  if coalesce(p_reduction, 0) < 0 or coalesce(p_reduction, 0) > v_st then
+  p_reduction := coalesce(p_reduction, v_red, 0);
+  if p_reduction < 0 or p_reduction > v_st then
     raise exception 'La réduction doit être entre 0 et % F.', v_st;
   end if;
   if v_statut <> 'EN_ATTENTE' then
@@ -575,8 +590,19 @@ begin
      and coalesce(l.type_vente, 'propre') = 'propre' and l.produit_id is not null;
 
   update public.commandes
-     set statut = 'VALIDEE', validee_le = now(), reduction = coalesce(p_reduction, 0)
+     set statut = 'VALIDEE', validee_le = now(), reduction = p_reduction
    where id = p_commande_id;
+end $$;
+
+-- ADMIN : « Livrée ». p_reduction : réduction accordée au client (0 si aucune)
+drop function if exists public.valider_commande(uuid);
+create or replace function public.valider_commande(p_commande_id uuid, p_reduction integer default 0)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  perform public.livrer_interne(p_commande_id, coalesce(p_reduction, 0));
 end $$;
 
 -- ADMIN : « Annuler ». Si la commande était déjà livrée, le stock est remis.
@@ -791,6 +817,7 @@ grant update (nom, telephone, quartier, zone, accepte_marketing) on public.profi
 
 -- Fonctions internes : pas appelables depuis le site
 revoke execute on function public.besoins_stock(uuid)                   from public, anon, authenticated;
+revoke execute on function public.livrer_interne(uuid, integer)         from public, anon, authenticated;
 revoke execute on function public.cout_revient(bigint)                  from public, anon, authenticated;
 revoke execute on function public.ajouter_lignes(uuid, jsonb)           from public, anon, authenticated;
 revoke execute on function public.maj_updated_at()                      from public, anon, authenticated;
@@ -1299,6 +1326,7 @@ begin
     'commandes', coalesce((select json_agg(x order by x.created_at) from (
         select c.id, c.numero, c.created_at, c.validee_le, c.statut, c.canal, c.nom_client, c.telephone,
                c.adresse, c.localisation, c.zone, c.mode_paiement, c.sous_total, c.reduction, c.frais_livraison, c.total, c.note,
+               (select nullif(coalesce(nullif(pr.nom, ''), pr.email), '') from public.profiles pr where pr.id = c.livreur_id) as livreur,
                (select coalesce(json_agg(json_build_object(
                          'produit_id', l.produit_id, 'nom_produit', l.nom_produit, 'quantite', l.quantite,
                          'prix_unitaire', l.prix_unitaire, 'sous_total', l.sous_total,
@@ -1314,3 +1342,134 @@ begin
 end $$;
 revoke execute on function public.export_google_sheet(text) from public;
 grant  execute on function public.export_google_sheet(text) to anon, authenticated;
+
+-- =====================================================================
+--  ESPACE LIVREUR (page livreur.html)
+--  - Toi (admin) : tu nommes un livreur avec l'e-mail de son compte, puis
+--    tu lui confies les commandes confirmées.
+--  - Le livreur voit SEULEMENT les commandes qui lui sont confiées (client,
+--    téléphone, adresse, articles, montant) : jamais les coûts ni la caisse.
+--  - Il touche « Livrée » : même calcul que ton bouton (stock retiré).
+-- =====================================================================
+
+-- Vrai si l'utilisateur connecté est livreur
+create or replace function public.is_livreur()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.profiles
+    where id = (select auth.uid()) and role = 'livreur'
+  );
+$$;
+
+-- ADMIN : nommer un livreur (il crée d'abord son compte sur la page « Mon compte »)
+create or replace function public.nommer_livreur(p_email text)
+returns json language plpgsql security definer set search_path = '' as $$
+declare
+  v_p public.profiles;
+begin
+  if not public.is_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  select * into v_p from public.profiles
+   where lower(email) = lower(trim(coalesce(p_email, ''))) limit 1;
+  if not found then
+    raise exception 'Aucun compte avec cet e-mail. Le livreur doit d''abord créer son compte sur la page « Mon compte » du site (et confirmer son e-mail).';
+  end if;
+  if v_p.role = 'admin' then
+    raise exception 'Ce compte est administrateur : il ne peut pas devenir livreur.';
+  end if;
+  update public.profiles set role = 'livreur' where id = v_p.id;
+  return json_build_object('id', v_p.id, 'nom', v_p.nom, 'email', v_p.email, 'role', 'livreur');
+end $$;
+
+-- ADMIN : retirer un livreur (ses commandes pas encore livrées ne sont plus confiées)
+create or replace function public.retirer_livreur(p_livreur_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  update public.profiles set role = 'client' where id = p_livreur_id and role = 'livreur';
+  update public.commandes set livreur_id = null, confiee_le = null
+   where livreur_id = p_livreur_id and statut = 'EN_ATTENTE';
+end $$;
+
+-- ADMIN : confier une commande à un livreur (vide = ne plus la confier)
+create or replace function public.confier_commande(p_commande_id uuid, p_livreur_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_statut text;
+begin
+  if not public.is_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  select statut into v_statut from public.commandes where id = p_commande_id for update;
+  if not found then raise exception 'Commande introuvable.'; end if;
+  if v_statut <> 'EN_ATTENTE' then
+    raise exception 'Seule une commande en attente peut être confiée à un livreur.';
+  end if;
+  if p_livreur_id is not null and not exists (
+       select 1 from public.profiles where id = p_livreur_id and role = 'livreur') then
+    raise exception 'Ce livreur n''existe plus.';
+  end if;
+  update public.commandes
+     set livreur_id = p_livreur_id,
+         confiee_le = case when p_livreur_id is null then null else now() end
+   where id = p_commande_id;
+end $$;
+
+-- LIVREUR : ses commandes à livrer + celles livrées aujourd'hui (heure de Dakar)
+create or replace function public.commandes_livreur()
+returns json language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_moi uuid := (select auth.uid());
+begin
+  if not public.is_livreur() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  return json_build_object(
+    'nom', (select nullif(nom, '') from public.profiles where id = v_moi),
+    'commandes', coalesce((select json_agg(x order by x.statut, x.confiee_le) from (
+        select c.id, c.numero, c.statut, c.created_at, c.confiee_le, c.validee_le,
+               c.nom_client, c.telephone, c.adresse, c.localisation, c.zone, c.mode_paiement, c.note,
+               c.sous_total, c.reduction, c.frais_livraison, c.total,
+               (select coalesce(json_agg(json_build_object('nom_produit', l.nom_produit, 'quantite', l.quantite)
+                         order by l.id), '[]'::json)
+                  from public.commande_lignes l where l.commande_id = c.id) as lignes
+          from public.commandes c
+         where c.livreur_id = v_moi
+           and (c.statut = 'EN_ATTENTE'
+                or (c.statut = 'VALIDEE'
+                    and (c.validee_le at time zone 'Africa/Dakar')::date = (now() at time zone 'Africa/Dakar')::date))
+      ) x), '[]'::json)
+  );
+end $$;
+
+-- LIVREUR : « Livrée » (seulement une commande qui lui est confiée)
+create or replace function public.livreur_livrer(p_commande_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_livreur() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.commandes
+                  where id = p_commande_id and livreur_id = (select auth.uid())) then
+    raise exception 'Cette commande ne t''est pas confiée.';
+  end if;
+  -- Même calcul que le bouton « Livrée » de l'admin ; la réduction déjà notée est gardée
+  perform public.livrer_interne(p_commande_id, null);
+end $$;
+
+revoke execute on function public.is_livreur()                      from public, anon;
+revoke execute on function public.nommer_livreur(text)              from public, anon;
+revoke execute on function public.retirer_livreur(uuid)             from public, anon;
+revoke execute on function public.confier_commande(uuid, uuid)      from public, anon;
+revoke execute on function public.commandes_livreur()               from public, anon;
+revoke execute on function public.livreur_livrer(uuid)              from public, anon;
+revoke execute on function public.livrer_interne(uuid, integer)     from public, anon, authenticated;
+grant  execute on function public.is_livreur()                      to authenticated;
+grant  execute on function public.nommer_livreur(text)              to authenticated;
+grant  execute on function public.retirer_livreur(uuid)             to authenticated;
+grant  execute on function public.confier_commande(uuid, uuid)      to authenticated;
+grant  execute on function public.commandes_livreur()               to authenticated;
+grant  execute on function public.livreur_livrer(uuid)              to authenticated;

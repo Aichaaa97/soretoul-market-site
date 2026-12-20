@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Livreur · SORETOUL MARKET</title>
+  <meta name="theme-color" content="#0D2B8B">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="images/logo-icone.png">
+  <link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body class="page-admin page-livreur">
+<!-- Page réservée aux livreurs : ils voient seulement les commandes qui leur sont confiées. -->
+
+<header class="admin-entete">
+  <div class="conteneur admin-entete-ligne">
+    <a class="marque" href="./"><img src="images/logo-icone.png" alt="" width="52" height="44"><span>SORETOUL<small>LIVREUR</small></span></a>
+    <div class="admin-entete-actions">
+      <button class="btn btn-contour" type="button" data-deconnexion hidden>Se déconnecter</button>
+    </div>
+  </div>
+</header>
+
+<main class="conteneur admin livreur">
+  <!-- Aperçu : tant que js/config.js est vide -->
+  <p class="bandeau-apercu" data-apercu hidden>
+    <span data-icone="info"></span>
+    <span><b>Aperçu avec des commandes d'exemple.</b> La vraie page marchera dès que la base sera branchée. Les boutons marchent ici, mais rien n'est enregistré.</span>
+  </p>
+
+  <!-- ========== Connexion ========== -->
+  <section class="compte-carte compte-seule" data-vue="connexion" hidden>
+    <form class="form-contact" data-form="connexion" novalidate>
+      <h1>Espace <em>livreur</em></h1>
+      <label>E-mail<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
+      <label>Mot de passe<input name="mdp" type="password" required autocomplete="current-password"></label>
+      <p class="erreur-form" data-message hidden></p>
+      <button class="btn btn-principal btn-large" type="submit">Se connecter</button>
+      <p class="admin-aide">Pas encore de compte ? Crée-le sur la page <a href="compte">Mon compte</a>, puis demande à SORETOUL MARKET de t'ajouter comme livreur.</p>
+    </form>
+  </section>
+
+  <section class="compte-carte compte-seule" data-vue="refuse" hidden>
+    <h1>Pas encore <em>livreur</em></h1>
+    <p>Ton compte existe, mais il n'est pas encore livreur. Envoie l'e-mail de ton compte à SORETOUL MARKET pour qu'on t'ajoute, puis reviens ici.</p>
+    <button class="btn btn-contour" type="button" data-reessayer>J'ai été ajouté : réessayer</button>
+  </section>
+
+  <!-- ========== Mes livraisons ========== -->
+  <section data-vue="livreur" hidden>
+    <div class="livreur-tete">
+      <div>
+        <h1 data-bonjour>Bonjour</h1>
+        <p class="admin-aide" data-resume></p>
+      </div>
+      <button class="btn btn-contour" type="button" data-actualiser>Actualiser</button>
+    </div>
+    <div data-a-livrer></div>
+
+    <h2 class="livreur-intertitre">Livrées aujourd'hui <b data-nb-livrees></b></h2>
+    <p class="livreur-encaisse" data-encaisse hidden></p>
+    <div data-livrees></div>
+  </section>
+</main>
+
+<script src="js/infos.js"></script>
+<script src="js/catalogue.js"></script>
+<script src="js/config.js"></script>
+<script src="js/base-donnees.js"></script>
+<script src="js/produits-ui.js"></script>
+<script src="js/panier.js"></script>
+<script src="js/vendeur/supabase.js"></script>
+<script src="js/livreur.js"></script>
+</body>
+</html>

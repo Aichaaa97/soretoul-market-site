@@ -90,6 +90,12 @@
     Panier.notifier((err && err.message) || "Un souci est arrivé, réessaie.");
   }
   function produitParId(id) { return donnees.produits.find(function (p) { return p.id === id; }); }
+  // Livreurs : comptes nommés « livreur » (bouton « Livreurs » des commandes)
+  function livreurs() { return donnees.profils.filter(function (p) { return p.role === "livreur"; }); }
+  function nomLivreur(id) {
+    const p = donnees.profils.find(function (x) { return x.id === id; });
+    return p ? (p.nom || p.email || "Livreur") : "Livreur";
+  }
   function estPartenaire(p) { return p && p.type_vente === "commission"; }
   // Seuil d'alerte du produit (réglé dans Produits & stock), 5 par défaut
   function seuil(p) { return typeof p.seuil_alerte === "number" ? p.seuil_alerte : SEUIL_STOCK; }
@@ -402,6 +408,7 @@
       return '<article class="commande commande-admin" data-id="' + c.id + '">' +
         '<div class="commande-tete"><b>' + echapper(c.numero) + "</b><span>" + (manuel ? dateCourte(c.created_at) : dateHeure(c.created_at)) + "</span>" +
           (manuel ? '<span class="etiquette-manuel">Ajoutée par toi</span>' : "") +
+          (c.livreur_id ? '<span class="etiquette-livreur">' + icone("livraison") + (c.statut === "VALIDEE" ? "Livrée par " : "") + echapper(nomLivreur(c.livreur_id)) + "</span>" : "") +
           '<span class="statut statut-' + s.classe + '">' + s.texte + "</span></div>" +
         '<div class="commande-client">' +
           "<p><b>" + echapper(c.nom_client) + "</b>" + (c.telephone ? " · " + echapper(c.telephone) : "") + "</p>" +
@@ -419,7 +426,12 @@
           (c.reduction ? '<li class="ligne-reduction"><span>Réduction accordée</span><span>− ' + formaterPrix(c.reduction) + "</span></li>" : "") +
           (manuel ? "" : "<li><span>Livraison</span><span>" + (c.frais_livraison === null ? "à confirmer" : formaterPrix(c.frais_livraison)) + "</span></li>") + "</ul>" +
         '<div class="commande-pied"><span>' + (b.reverser ? "Pour toi " + formaterPrix(b.soretoul) + " · à reverser " + formaterPrix(b.reverser) : "") + "</span><b>" + (c.reduction ? "Encaissé " + formaterPrix(c.total - c.reduction) : "Total " + formaterPrix(c.total)) + "</b></div>" +
+        (c.statut === "EN_ATTENTE" && livreurs().length ? '<label class="champ-reduction champ-livreur">Livreur<select data-confier="' + c.id + '">' +
+          '<option value="">— Pas encore confiée —</option>' +
+          livreurs().map(function (l) { return '<option value="' + echapper(l.id) + '"' + (l.id === c.livreur_id ? " selected" : "") + ">" + echapper(l.nom || l.email) + "</option>"; }).join("") +
+          "</select></label>" : "") +
         (c.statut === "EN_ATTENTE" ? '<label class="champ-reduction">Réduction accordée (F)<input type="number" min="0" max="' + c.sous_total + '" step="100" inputmode="numeric" placeholder="0"' + (c.reduction ? ' value="' + Number(c.reduction) + '"' : "") + ' data-reduction="' + c.id + '"></label>' : "") +
+        (c.statut === "EN_ATTENTE" && c.livreur_id ? '<p class="admin-aide aide-livreur">Si c\'est le livreur qui touche « Livrée », la réduction gardée est celle enregistrée avec « Modifier »' + (c.reduction ? " (" + formaterPrix(c.reduction) + ")" : " (aucune)") + ".</p>" : "") +
         '<div class="commande-actions">' +
           (telWa(c.telephone) ? '<a class="btn btn-whatsapp" href="https://wa.me/' + telWa(c.telephone) + "?text=" + encodeURIComponent(messageClient(c)) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Écrire</a>" +
             '<a class="btn btn-contour" href="tel:+' + telWa(c.telephone) + '">' + icone("telephone") + "Appeler</a>" : "") +
@@ -461,6 +473,93 @@
     Panier.notifier(c.numero + (action === "livrer" ? " : livrée, stock mis à jour" : " : annulée"));
     charger();
   }
+
+  /* ---------- Livreurs ----------
+     Tu confies une commande confirmée à un livreur : il la voit sur sa page
+     (livreur.html) et touche « Livrée » lui-même. */
+  async function confier(id, livreurId) {
+    const c = donnees.commandes.find(function (x) { return x.id === id; });
+    if (!c) return;
+    if (!apercu) {
+      const r = await sb.rpc("confier_commande", { p_commande_id: id, p_livreur_id: livreurId || null });
+      if (r.error) { erreur(r.error); dessinerCommandes(); return; }
+    }
+    c.livreur_id = livreurId || null;
+    c.confiee_le = livreurId ? new Date().toISOString() : null;
+    dessinerCommandes();
+    Panier.notifier(c.numero + (livreurId ? " confiée à " + nomLivreur(livreurId) : " n'est plus confiée"));
+  }
+  document.addEventListener("change", function (e) {
+    const s = e.target.closest("[data-confier]");
+    if (s) confier(s.dataset.confier, s.value);
+  });
+
+  const fenLivreurs = $("[data-fenetre-livreurs]");
+  const formLivreur = $("[data-form-livreur]");
+  function dessinerLivreurs() {
+    const liste = livreurs();
+    $("[data-liste-livreurs]").innerHTML = liste.length ? liste.map(function (l) {
+      const n = donnees.commandes.filter(function (c) { return c.livreur_id === l.id && c.statut === "EN_ATTENTE"; }).length;
+      return '<li><span><b>' + echapper(l.nom || l.email) + "</b><small>" + echapper(l.email || "") + " · " + (n ? n + " à livrer" : "rien à livrer") + "</small></span>" +
+        '<button class="btn btn-annuler" type="button" data-retirer-livreur="' + echapper(l.id) + '">Retirer</button></li>';
+    }).join("") : '<li class="admin-vide">Pas encore de livreur.</li>';
+    const lien = new URL("livreur", location.href).href.replace(/\.html$/, "");
+    const a = $("[data-lien-livreur]");
+    a.href = lien; a.textContent = lien;
+    $("[data-partager-livreur]").href = "https://wa.me/?text=" + encodeURIComponent(
+      "Bonjour ! Voici ton espace livreur SORETOUL MARKET 🛵 : " + lien + "\nConnecte-toi avec l'e-mail et le mot de passe de ton compte. Tu y verras les commandes à livrer.");
+  }
+  function ouvrirLivreurs() {
+    formLivreur.reset();
+    dessinerLivreurs();
+    fenLivreurs.hidden = false;
+  }
+  function fermerLivreurs() { fenLivreurs.hidden = true; }
+  formLivreur.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    if (!formLivreur.reportValidity()) return;
+    const email = formLivreur.email.value.trim().toLowerCase();
+    if (apercu) {
+      if (!livreurs().some(function (l) { return l.email === email; })) {
+        donnees.profils.push({ id: "l" + Date.now(), nom: email.split("@")[0], email: email, role: "livreur" });
+      }
+    } else {
+      const r = await sb.rpc("nommer_livreur", { p_email: email });
+      if (r.error) { erreur(r.error); return; }
+      const p = donnees.profils.find(function (x) { return x.id === r.data.id; });
+      if (p) p.role = "livreur"; else donnees.profils.push(r.data);
+    }
+    formLivreur.reset();
+    dessinerLivreurs();
+    dessinerCommandes();
+    Panier.notifier("Livreur ajouté ✓");
+  });
+  async function retirerLivreur(id) {
+    const nom = nomLivreur(id);
+    if (!apercu) {
+      const r = await sb.rpc("retirer_livreur", { p_livreur_id: id });
+      if (r.error) { erreur(r.error); return; }
+    }
+    const p = donnees.profils.find(function (x) { return x.id === id; });
+    if (p) p.role = "client";
+    donnees.commandes.forEach(function (c) {
+      if (c.livreur_id === id && c.statut === "EN_ATTENTE") { c.livreur_id = null; c.confiee_le = null; }
+    });
+    dessinerLivreurs();
+    dessinerCommandes();
+    Panier.notifier(nom + " n'est plus livreur");
+  }
+  document.addEventListener("click", function (e) {
+    if (e.target.closest("[data-ouvrir-livreurs]")) ouvrirLivreurs();
+    if (e.target.closest("[data-fermer-livreurs]") || e.target === fenLivreurs) fermerLivreurs();
+    const rl = e.target.closest("[data-retirer-livreur]");
+    if (rl) {
+      // Deux touches pour retirer
+      if (rl.dataset.confirme) retirerLivreur(rl.dataset.retirerLivreur);
+      else { rl.dataset.confirme = "1"; rl.classList.add("btn-annuler-confirme"); rl.textContent = "Sûre ? Touche encore"; }
+    }
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !fenLivreurs.hidden) fermerLivreurs(); });
 
   /* ---------- Modifier une commande (articles, client, livraison, paiement…) ----------
      La base (modifier_commande) refait tous les calculs et gère le stock :
@@ -1197,7 +1296,7 @@
     Object.keys(COMPOSITION_EXEMPLE).forEach(function (id) {
       COMPOSITION_EXEMPLE[id].forEach(function (c) { packs.push({ pack_id: Number(id), composant_id: c, quantite: 1 }); });
     });
-    donnees = { commandes: reel ? [] : ex.commandes, produits: ex.produits, profils: [], caisse: reel ? [] : ex.caisse, packs: packs };
+    donnees = { commandes: reel ? [] : ex.commandes, produits: ex.produits, profils: [{ id: "l1", nom: "Exemple Moussa", email: "moussa@exemple.sn", role: "livreur" }, { id: "l2", nom: "Exemple Ibou", email: "ibou@exemple.sn", role: "livreur" }], caisse: reel ? [] : ex.caisse, packs: packs };
     if (reel) {
       donnees.produits.forEach(function (p) {
         const c = reel.couts[p.slug];
@@ -1245,7 +1344,7 @@
         statut: i < 3 ? "EN_ATTENTE" : (i % 9 === 4 ? "ANNULEE" : "VALIDEE"), nom_client: g[0], telephone: g[1],
         adresse: g[3], zone: g[2], email: i % 4 === 0 ? g[0].split(" ")[1].toLowerCase() + "@exemple.sn" : null, accepte_marketing: i % 8 === 0,
         mode_paiement: i % 3 === 0 ? "WAVE" : "LIVRAISON", user_id: i % 4 === 0 ? "u" : null,
-        note: i === 1 ? "Livrer après 18h" : null, localisation: i === 0 ? "https://maps.google.com/?q=14.716700,-17.273000" : null, sous_total: st, frais_livraison: frais, total: st + (frais || 0), reduction: i % 7 === 5 ? 500 : 0,
+        note: i === 1 ? "Livrer après 18h" : null, localisation: i === 0 ? "https://maps.google.com/?q=14.716700,-17.273000" : null, livreur_id: i === 1 || i === 5 ? "l1" : null, sous_total: st, frais_livraison: frais, total: st + (frais || 0), reduction: i % 7 === 5 ? 500 : 0,
         commande_lignes: [{ nom_produit: p.nom, quantite: pa[1], prix_unitaire: p.prix, produit_id: p.id, type_vente: p.type_vente,
           commission_unitaire: p.commission_unitaire, cout_unitaire: null }]
       });

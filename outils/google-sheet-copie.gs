@@ -283,13 +283,13 @@ function ongletCommandes(ss, commandes) {
       vide(c.nom_client), vide(c.telephone), vide(c.adresse), vide(c.zone), PAIEMENTS[c.mode_paiement] || c.mode_paiement,
       (c.lignes || []).map(function (l) { return l.quantite + " × " + l.nom_produit; }).join(" + "),
       c.sous_total, c.reduction || "", c.frais_livraison === null ? "à confirmer" : c.frais_livraison, c.total,
-      c.statut === "VALIDEE" ? c.sous_total - (c.reduction || 0) : "", date(c.validee_le), vide(c.note), vide(c.localisation)];
+      c.statut === "VALIDEE" ? c.sous_total - (c.reduction || 0) : "", date(c.validee_le), vide(c.note), vide(c.localisation), vide(c.livreur)];
   });
   tableau(f, 4, 1, ["N°", "Date", "Statut", "Source", "Client", "Téléphone", "Adresse", "Zone", "Paiement", "Articles",
-    "Sous-total", "Réduction", "Livraison", "Total", "Encaissé", "Livrée le", "Note", "Localisation"],
+    "Sous-total", "Réduction", "Livraison", "Total", "Encaissé", "Livrée le", "Note", "Localisation", "Livreur"],
     lignes, { 1: "dateheure", 10: "F", 11: "F", 12: "F", 13: "F", 14: "F", 15: "date" });
   f.setFrozenRows(4);
-  f.setColumnWidths(1, 18, 115);
+  f.setColumnWidths(1, 19, 115);
   f.setColumnWidth(10, 280);
 }
 

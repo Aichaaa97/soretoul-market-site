@@ -962,6 +962,42 @@ p { margin: 0 0 1em; }
 .champ-reduction { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding: 8px 12px; border-radius: 12px; background: var(--gris-clair); font-size: .8rem; font-weight: 600; color: var(--gris-texte); }
 .champ-reduction input { width: 110px; height: 40px; padding: 0 10px; border: 1.5px solid var(--gris-bordure); border-radius: 10px; background: var(--blanc); font: inherit; font-size: 16px; color: var(--texte); text-align: right; }
 .champ-reduction input:focus { outline: none; border-color: var(--bleu); }
+
+/* Livreurs (Admin) */
+.etiquette-livreur { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--bleu-pack); color: var(--bleu); font-size: .7rem; font-weight: 600; }
+.etiquette-livreur .icone { width: 14px; height: 14px; }
+.champ-livreur select { flex: 1; max-width: 220px; height: 40px; padding: 0 10px; border: 1.5px solid var(--gris-bordure); border-radius: 10px; background: var(--blanc); font: inherit; font-size: 16px; color: var(--texte); }
+.champ-livreur select:focus { outline: none; border-color: var(--bleu); }
+.aide-livreur { margin: 6px 4px 0; font-size: .74rem; }
+.liste-livreurs { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.liste-livreurs li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--gris-bordure); border-radius: 12px; }
+.liste-livreurs li span { display: flex; flex-direction: column; min-width: 0; }
+.liste-livreurs small { color: var(--gris-texte); font-size: .76rem; overflow-wrap: anywhere; }
+.liste-livreurs .btn { flex: none; min-height: 38px; padding: 6px 14px; font-size: .82rem; }
+.form-livreur { display: grid; gap: 8px; margin: 8px 0 12px; }
+.form-livreur label { display: block; font-size: .82rem; font-weight: 600; color: var(--texte); }
+.form-livreur input { display: block; width: 100%; margin-top: 4px; height: 46px; padding: 0 12px; border: 2px solid var(--gris-bordure); border-radius: 10px; font: inherit; font-size: 16px; background: var(--gris-clair); }
+.form-livreur input:focus { outline: none; border-color: var(--bleu); background: var(--blanc); }
+.etapes-livreur { margin: 0 0 12px; padding-left: 20px; font-size: .8rem; color: var(--gris-texte); line-height: 1.5; }
+.etapes-livreur a { color: var(--bleu); font-weight: 600; overflow-wrap: anywhere; }
+.fenetre-livreurs .btn-whatsapp { width: 100%; margin-bottom: 8px; }
+
+/* Espace livreur (livreur.html) */
+.livreur-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 14px; }
+.livreur-tete h1 { font-size: 1.35rem; color: var(--bleu); }
+.livreur-tete .btn { flex: none; min-height: 42px; padding: 6px 16px; }
+.livreur-intertitre { margin: 26px 0 10px; font-size: 1.05rem; color: var(--texte); }
+.livreur-intertitre b { color: var(--gris-texte); font-weight: 600; }
+.livreur-encaisse { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--bleu-pack); color: var(--bleu); font-size: .9rem; }
+.livreur-montant { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--gris-clair); }
+.livreur-montant span { font-size: .84rem; font-weight: 600; color: var(--gris-texte); }
+.livreur-montant b { font-size: 1.2rem; color: var(--bleu); white-space: nowrap; }
+.livreur-actions { display: grid; grid-template-columns: 1fr 1fr; }
+.livreur-actions .lien-carte-livreur, .livreur-actions .btn-large { grid-column: 1 / -1; }
+.livreur-actions .btn-large { min-height: 54px; font-size: 1.05rem; }
+.btn-confirme { background: var(--cyan) !important; }
+.carte-livree { opacity: .8; }
+.carte-livree .commande-lignes { margin-bottom: 0; }
 .ligne-reduction span:last-child { color: #00618A; font-weight: 600; }
 .ligne-produit-nom .benef { color: var(--bleu); }
 .ligne-partenaire { display: block; margin-top: 2px; color: #00618A; font-size: .74rem; }

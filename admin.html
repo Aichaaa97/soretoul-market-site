@@ -158,6 +158,7 @@
         </div>
         <input class="admin-recherche" type="search" placeholder="N°, nom ou téléphone" aria-label="Chercher une commande" data-recherche-commande>
         <button class="btn btn-principal" type="button" data-ouvrir-vente>+ Ajouter une vente</button>
+        <button class="btn btn-contour" type="button" data-ouvrir-livreurs><span data-icone="livraison"></span>Livreurs</button>
         <button class="btn btn-contour" type="button" data-export="commandes">Exporter (Excel)</button>
       </div>
 
@@ -265,6 +266,26 @@
       <button class="btn btn-contour" type="button" data-fermer-modif>Fermer sans changer</button>
     </div>
   </form>
+</div>
+
+<!-- Mes livreurs (bouton « Livreurs » des commandes) -->
+<div class="fenetre-export fenetre-livreurs" data-fenetre-livreurs hidden>
+  <div class="fenetre-export-boite" role="dialog" aria-modal="true" aria-labelledby="titre-livreurs">
+    <h2 id="titre-livreurs">Mes livreurs</h2>
+    <p class="admin-aide">Chaque livreur voit <b>seulement les commandes que tu lui confies</b>, avec le montant à encaisser. Il ne voit jamais tes coûts, tes bénéfices ni ta caisse.</p>
+    <ul class="liste-livreurs" data-liste-livreurs></ul>
+    <form class="form-livreur" data-form-livreur novalidate>
+      <label>Ajouter un livreur (e-mail de son compte)<input name="email" type="email" inputmode="email" autocomplete="off" required placeholder="ex : moussa@gmail.com"></label>
+      <button class="btn btn-principal" type="submit">Ajouter</button>
+    </form>
+    <ol class="etapes-livreur">
+      <li>Le livreur crée son compte sur la page « Mon compte » du site et confirme son e-mail.</li>
+      <li>Tu mets son e-mail ci-dessus et tu touches « Ajouter ».</li>
+      <li>Tu lui envoies le lien de son espace : <a data-lien-livreur target="_blank" rel="noopener"></a></li>
+    </ol>
+    <a class="btn btn-whatsapp" data-partager-livreur target="_blank" rel="noopener"><span data-icone="whatsapp"></span>Envoyer le lien par WhatsApp</a>
+    <button class="btn btn-contour fenetre-export-fermer" type="button" data-fermer-livreurs>Fermer</button>
+  </div>
 </div>
 
 <script src="js/infos.js"></script>
