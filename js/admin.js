@@ -531,6 +531,10 @@
         '<div class="commande-actions">' +
           (telWa(c.telephone) ? '<a class="btn btn-whatsapp" href="https://wa.me/' + telWa(c.telephone) + "?text=" + encodeURIComponent(messageClient(c)) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Écrire</a>" +
             '<a class="btn btn-contour" href="tel:+' + telWa(c.telephone) + '">' + icone("telephone") + "Appeler</a>" : "") +
+          // « En route / Colis envoyé » : quand tu livres toi-même ou que le colis part en région
+          (c.statut === "EN_ATTENTE" ? (c.en_route_le
+            ? '<span class="etiquette-avis">' + icone("livraison") + "En route depuis " + dateHeure(c.en_route_le) + '</span><button class="btn btn-contour" type="button" data-en-route="' + c.id + '" data-annuler-route="1">Pas encore parti</button>'
+            : '<button class="btn btn-contour" type="button" data-en-route="' + c.id + '">' + icone("livraison") + "En route / Colis envoyé</button>") : "") +
           (c.statut === "EN_ATTENTE" ? '<button class="btn btn-principal" type="button" data-livrer="' + c.id + '">' + icone("coche") + "Livrée</button>" : "") +
           (c.statut === "VALIDEE" ? boutonAvis(c) : "") +
           (c.statut !== "ANNULEE" ? '<button class="btn btn-contour" type="button" data-modifier="' + c.id + '">Modifier</button>' +
@@ -584,9 +588,26 @@
     }
     c.livreur_id = livreurId || null;
     c.confiee_le = livreurId ? new Date().toISOString() : null;
+    c.en_route_le = null;
     dessinerCommandes();
     Panier.notifier(c.numero + (livreurId ? " donnée à " + nomLivreur(livreurId) : " est libre : tous les livreurs la voient"));
   }
+  /* « En route / Colis envoyé » : la cliente voit « En cours de livraison » sur sa page de suivi */
+  document.addEventListener("click", async function (e) {
+    const b = e.target.closest("[data-en-route]");
+    if (!b) return;
+    const c = donnees.commandes.find(function (x) { return x.id === b.dataset.enRoute; });
+    if (!c) return;
+    const partir = !b.dataset.annulerRoute;
+    if (!apercu) {
+      b.disabled = true;
+      const r = await sb.rpc("marquer_en_route", { p_commande_id: c.id, p_en_route: partir });
+      if (r.error) { b.disabled = false; erreur(r.error); return; }
+    }
+    c.en_route_le = partir ? (c.en_route_le || new Date().toISOString()) : null;
+    dessinerCommandes();
+    Panier.notifier(c.numero + (partir ? " : la cliente voit « En cours de livraison » ✓" : " : plus en route"));
+  });
   document.addEventListener("change", function (e) {
     const s = e.target.closest("[data-confier]");
     if (s) confier(s.dataset.confier, s.value);

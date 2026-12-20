@@ -70,15 +70,20 @@
       : '<p class="livreur-montant livreur-montant-mobile"><span>Paiement prévu : ' + (PAIEMENTS[c.mode_paiement] || c.mode_paiement) + "</span><b>" + formaterPrix(montant) + transport + "</b></p>" +
         (amoi ? '<p class="admin-aide">Paiement par mobile : vérifie avec SORETOUL MARKET que c\'est bien payé avant de remettre le colis.</p>' : "");
     const etat = livree ? ["livree", "Livrée", "Livrée à " + heure(c.validee_le)]
+      : amoi && c.en_route_le ? ["attente", "En route", "En route depuis " + heure(c.en_route_le)]
       : amoi ? ["attente", "À livrer", "Prise à " + heure(c.confiee_le || c.created_at)]
       : ["dispo", "Disponible", "Commandée à " + heure(c.created_at)];
     let actions = "";
     if (!livree && amoi) {
       actions = '<div class="commande-actions livreur-actions">' +
-        (tel ? '<a class="btn btn-whatsapp" href="https://wa.me/' + tel + "?text=" + encodeURIComponent(messageClient(c)) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Je suis en route</a>" +
-               '<a class="btn btn-contour" href="tel:+' + tel + '">' + icone("telephone") + "Appeler</a>" : "") +
+        // « Je suis en route » : un clic, la cliente le voit sur sa page de suivi (pas de WhatsApp)
+        (c.en_route_le
+          ? '<p class="livreur-en-route">' + icone("livraison") + "<span>En route depuis " + heure(c.en_route_le) + " · la cliente le voit sur le site</span></p>"
+          : '<button class="btn btn-principal btn-large" type="button" data-en-route="' + echapper(c.id) + '">' + icone("livraison") + "Je suis en route</button>") +
+        (tel ? '<a class="btn btn-contour" href="tel:+' + tel + '">' + icone("telephone") + "Appeler</a>" +
+               '<a class="btn btn-contour" href="https://wa.me/' + tel + "?text=" + encodeURIComponent(messageClient(c)) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Écrire</a>" : "") +
         (carteUrl ? '<a class="btn btn-contour lien-carte-livreur" href="' + echapper(carteUrl).replace(/"/g, "&quot;") + '" target="_blank" rel="noopener noreferrer">' + icone("lieu") + (c.localisation ? "Voir sur la carte" : "Chercher l'adresse") + "</a>" : "") +
-        '<button class="btn btn-principal btn-large" type="button" data-livrer="' + echapper(c.id) + '">' + icone("coche") + "Livrée</button>" +
+        '<button class="btn ' + (c.en_route_le ? "btn-principal btn-large" : "btn-contour") + '" type="button" data-livrer="' + echapper(c.id) + '">' + icone("coche") + "Livrée</button>" +
         '<button class="btn btn-annuler btn-relacher" type="button" data-relacher="' + echapper(c.id) + '">Je ne peux pas la livrer</button>' +
       "</div>";
     } else if (!livree) {
@@ -132,6 +137,7 @@
     if (apercu) {
       c.a_moi = !relacher;
       c.confiee_le = relacher ? null : new Date().toISOString();
+      if (relacher) c.en_route_le = null;
       if (!relacher) { c.nom_client = c.nom_complet || c.nom_client; c.telephone = c.tel_exemple || null; c.localisation = c.loc_exemple || null; }
       else { c.nom_complet = c.nom_client; c.tel_exemple = c.telephone; c.loc_exemple = c.localisation; c.nom_client = (c.nom_client || "").split(" ")[0]; c.telephone = null; c.localisation = null; }
       dessiner();
@@ -142,6 +148,21 @@
     if (r.error) { erreur(r.error); charger(); return; }
     Panier.notifier(c.numero + (relacher ? " remise dans les commandes disponibles" : " est à toi ✓"));
     await charger();
+  }
+
+  /* ---------- « Je suis en route » ----------
+     Un clic : la page « Où en est ma commande ? » de la cliente passe à
+     « En cours de livraison ». Aucun message WhatsApp n'est envoyé. */
+  async function enRoute(id) {
+    const c = donnees.commandes.find(function (x) { return x.id === id; });
+    if (!c) return;
+    if (!apercu) {
+      const r = await sb.rpc("marquer_en_route", { p_commande_id: id });
+      if (r.error) { erreur(r.error); charger(); return; }
+    }
+    c.en_route_le = new Date().toISOString();
+    dessiner();
+    Panier.notifier(c.numero + " : la cliente voit que tu es en route ✓");
   }
 
   /* ---------- « Livrée » ---------- */
@@ -176,6 +197,8 @@
         liv.innerHTML = icone("coche") + "Livrée";
       }, 5000);
     }
+    const er = e.target.closest("[data-en-route]");
+    if (er) { er.disabled = true; er.textContent = "Un instant…"; enRoute(er.dataset.enRoute); return; }
     const pr = e.target.closest("[data-prendre]");
     if (pr) { pr.disabled = true; pr.textContent = "Un instant…"; prendre(pr.dataset.prendre, false); return; }
     const re = e.target.closest("[data-relacher]");

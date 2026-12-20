@@ -196,6 +196,8 @@ alter table public.commandes add column if not exists localisation text;
 -- Espace livreur : à qui la commande est confiée, et quand
 alter table public.commandes add column if not exists livreur_id uuid references public.profiles(id) on delete set null;
 alter table public.commandes add column if not exists confiee_le timestamptz;
+-- « Je suis en route » (livreur) ou « En route / Colis envoyé » (admin) : la cliente le voit dans son suivi
+alter table public.commandes add column if not exists en_route_le timestamptz;
 create index if not exists commandes_livreur_idx on public.commandes (livreur_id) where livreur_id is not null;
 do $$
 declare v_nom text;
@@ -1393,7 +1395,7 @@ begin
     raise exception 'Accès refusé.' using errcode = '42501';
   end if;
   update public.profiles set role = 'client' where id = p_livreur_id and role = 'livreur';
-  update public.commandes set livreur_id = null, confiee_le = null
+  update public.commandes set livreur_id = null, confiee_le = null, en_route_le = null
    where livreur_id = p_livreur_id and statut = 'EN_ATTENTE';
 end $$;
 
@@ -1417,7 +1419,8 @@ begin
   end if;
   update public.commandes
      set livreur_id = p_livreur_id,
-         confiee_le = case when p_livreur_id is null then null else now() end
+         confiee_le = case when p_livreur_id is null then null else now() end,
+         en_route_le = null
    where id = p_commande_id;
 end $$;
 
@@ -1434,7 +1437,7 @@ begin
   return json_build_object(
     'nom', (select nullif(nom, '') from public.profiles where id = v_moi),
     'commandes', coalesce((select json_agg(x order by x.statut, x.a_moi desc, x.created_at) from (
-        select c.id, c.numero, c.statut, c.created_at, c.confiee_le, c.validee_le,
+        select c.id, c.numero, c.statut, c.created_at, c.confiee_le, c.en_route_le, c.validee_le,
                coalesce(c.livreur_id = v_moi, false) as a_moi,
                -- Pas encore prise : prénom seulement, ni téléphone ni localisation
                case when c.livreur_id = v_moi then c.nom_client else split_part(trim(c.nom_client), ' ', 1) end as nom_client,
@@ -1483,7 +1486,7 @@ begin
   if not public.is_livreur() then
     raise exception 'Accès refusé.' using errcode = '42501';
   end if;
-  update public.commandes set livreur_id = null, confiee_le = null
+  update public.commandes set livreur_id = null, confiee_le = null, en_route_le = null
    where id = p_commande_id and livreur_id = (select auth.uid()) and statut = 'EN_ATTENTE';
   if not found then
     raise exception 'Cette commande n''est pas à toi ou n''est plus en attente.';
@@ -1505,6 +1508,28 @@ begin
   perform public.livrer_interne(p_commande_id, null);
 end $$;
 
+-- « Je suis en route » : le livreur (sa commande) ou l'admin (livraison
+-- elle-même, colis envoyé en région). p_en_route = false pour annuler.
+create or replace function public.marquer_en_route(p_commande_id uuid, p_en_route boolean default true)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_c public.commandes;
+begin
+  select * into v_c from public.commandes where id = p_commande_id for update;
+  if not found then raise exception 'Commande introuvable.'; end if;
+  if not public.is_admin() and not (public.is_livreur() and coalesce(v_c.livreur_id = (select auth.uid()), false)) then
+    raise exception 'Touche d''abord « Je la prends » : cette commande n''est pas encore à toi.' using errcode = '42501';
+  end if;
+  if v_c.statut <> 'EN_ATTENTE' then
+    raise exception 'Cette commande n''est plus en attente.';
+  end if;
+  update public.commandes
+     set en_route_le = case when coalesce(p_en_route, true) then coalesce(en_route_le, now()) end
+   where id = p_commande_id;
+end $$;
+
+revoke execute on function public.marquer_en_route(uuid, boolean)    from public, anon;
+grant  execute on function public.marquer_en_route(uuid, boolean)    to authenticated;
 revoke execute on function public.is_livreur()                      from public, anon;
 revoke execute on function public.nommer_livreur(text)              from public, anon;
 revoke execute on function public.retirer_livreur(uuid)             from public, anon;
@@ -1818,7 +1843,7 @@ begin
   end if;
   return json_build_object(
     'numero', v_c.numero, 'statut', v_c.statut, 'created_at', v_c.created_at,
-    'confiee_le', v_c.confiee_le, 'validee_le', v_c.validee_le, 'annulee_le', v_c.annulee_le,
+    'confiee_le', v_c.confiee_le, 'en_route_le', v_c.en_route_le, 'validee_le', v_c.validee_le, 'annulee_le', v_c.annulee_le,
     'zone', v_c.zone, 'frais_livraison', v_c.frais_livraison, 'total', v_c.total,
     'avis_jeton', case when v_c.statut = 'VALIDEE' then v_c.avis_jeton end,
     'avis_donne', exists (select 1 from public.avis a where a.commande_id = v_c.id),

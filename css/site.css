@@ -1062,7 +1062,7 @@ p { margin: 0 0 1em; }
 .livreur-montant span { font-size: .84rem; font-weight: 600; color: var(--gris-texte); }
 .livreur-montant b { font-size: 1.2rem; color: var(--bleu); white-space: nowrap; }
 .livreur-actions { display: grid; grid-template-columns: 1fr 1fr; }
-.livreur-actions .lien-carte-livreur, .livreur-actions .btn-large { grid-column: 1 / -1; }
+.livreur-actions .lien-carte-livreur, .livreur-actions .btn-large, .livreur-actions .livreur-en-route, .livreur-actions [data-livrer] { grid-column: 1 / -1; }
 .livreur-actions .btn-large { min-height: 54px; font-size: 1.05rem; }
 .btn-confirme { background: var(--cyan) !important; }
 .statut-dispo { background: var(--bleu-pack); color: var(--bleu); }
@@ -1229,3 +1229,7 @@ p { margin: 0 0 1em; }
 .etiquette-avis { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--gris-clair); font-size: .8rem; font-weight: 600; color: var(--gris-texte); }
 .carte-avis h2, .carte-alertes h2 { display: flex; align-items: center; gap: 10px; }
 .carte-avis h2 .compteur-onglet:empty, .carte-alertes h2 .compteur-onglet:empty { display: none; }
+
+/* Espace livreur : « En route depuis… » (la cliente le voit sur sa page de suivi) */
+.livreur-en-route { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 12px 14px; border-radius: 12px; background: #E6F6FD; color: #00618A; font-size: .88rem; font-weight: 600; }
+.livreur-en-route .icone { flex: none; width: 22px; height: 22px; }
