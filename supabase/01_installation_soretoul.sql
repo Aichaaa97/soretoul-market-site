@@ -1806,6 +1806,8 @@ $$;
 --  La cliente tape son numéro de commande ET son téléphone : il faut les
 --  deux, pour que personne d'autre ne voie sa commande. On ne renvoie
 --  ni son nom, ni son adresse : seulement l'étape et les articles.
+--  Pendant la livraison, on renvoie aussi le prénom et le téléphone du
+--  livreur (la cliente peut l'appeler). Plus après la livraison.
 --  Trop d'essais ratés avec un même téléphone → bloqué pendant 1 heure.
 -- =====================================================================
 create table if not exists public.suivi_essais (
@@ -1847,6 +1849,10 @@ begin
     'zone', v_c.zone, 'frais_livraison', v_c.frais_livraison, 'total', v_c.total,
     'avis_jeton', case when v_c.statut = 'VALIDEE' then v_c.avis_jeton end,
     'avis_donne', exists (select 1 from public.avis a where a.commande_id = v_c.id),
+    -- Pendant la livraison seulement : prénom et téléphone du livreur (pour l'appeler)
+    'livreur', case when v_c.statut = 'EN_ATTENTE' and v_c.livreur_id is not null then
+      (select json_build_object('prenom', nullif(split_part(trim(coalesce(p.nom, '')), ' ', 1), ''), 'telephone', p.telephone)
+         from public.profiles p where p.id = v_c.livreur_id) end,
     'lignes', (select coalesce(json_agg(json_build_object('nom', l.nom_produit, 'quantite', l.quantite) order by l.id), '[]'::json)
                  from public.commande_lignes l where l.commande_id = v_c.id));
 end $$;

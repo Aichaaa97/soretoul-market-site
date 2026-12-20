@@ -619,7 +619,10 @@
     const liste = livreurs();
     $("[data-liste-livreurs]").innerHTML = liste.length ? liste.map(function (l) {
       const n = donnees.commandes.filter(function (c) { return c.livreur_id === l.id && c.statut === "EN_ATTENTE"; }).length;
-      return '<li><span><b>' + echapper(l.nom || l.email) + "</b><small>" + echapper(l.email || "") + " · " + (n ? n + " à livrer" : "rien à livrer") + "</small></span>" +
+      return '<li><span><b>' + echapper(l.nom || l.email) + "</b><small>" + echapper(l.email || "") + " · " + (n ? n + " à livrer" : "rien à livrer") + "</small>" +
+        // Son numéro est montré à la cliente pendant la livraison (page « Où en est ma commande ? »)
+        (l.telephone ? "<small>" + icone("telephone") + echapper(l.telephone) + "</small>"
+          : '<small class="livreur-sans-tel">Pas de numéro : il doit l\'ajouter dans « Mon compte » pour que la cliente puisse l\'appeler</small>') + "</span>" +
         '<button class="btn btn-annuler" type="button" data-retirer-livreur="' + echapper(l.id) + '">Retirer</button></li>';
     }).join("") : '<li class="admin-vide">Pas encore de livreur.</li>';
     const lien = new URL("livreur", location.href).href.replace(/\.html$/, "");
@@ -1505,7 +1508,7 @@
     Object.keys(COMPOSITION_EXEMPLE).forEach(function (id) {
       COMPOSITION_EXEMPLE[id].forEach(function (c) { packs.push({ pack_id: Number(id), composant_id: c, quantite: 1 }); });
     });
-    donnees = { commandes: reel ? [] : ex.commandes, produits: ex.produits, profils: [{ id: "l1", nom: "Exemple Moussa", email: "moussa@exemple.sn", role: "livreur" }, { id: "l2", nom: "Exemple Ibou", email: "ibou@exemple.sn", role: "livreur" }], caisse: reel ? [] : ex.caisse, packs: packs,
+    donnees = { commandes: reel ? [] : ex.commandes, produits: ex.produits, profils: [{ id: "l1", nom: "Exemple Moussa", email: "moussa@exemple.sn", telephone: "70 000 00 00", role: "livreur" }, { id: "l2", nom: "Exemple Ibou", email: "ibou@exemple.sn", role: "livreur" }], caisse: reel ? [] : ex.caisse, packs: packs,
       alertes: reel ? [] : [{ id: 1, produit_id: (ex.produits.find(function (p) { return !p.est_pack && p.type_vente !== "commission"; }) || {}).id, nom: "Exemple Ndèye", telephone: "+221700000009", created_at: new Date(Date.now() - 3 * 864e5).toISOString() }],
       avis: reel ? [] : [
         { id: 1, commande_id: "ex3", prenom: "Exemple Aminata", note: 5, texte: "Exemple : très contente de ma brosse, livrée le jour même !", produits: "Brosse à dents électrique", statut: "EN_ATTENTE", created_at: new Date(Date.now() - 864e5).toISOString() },

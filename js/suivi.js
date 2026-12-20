@@ -24,6 +24,30 @@
     erreur.hidden = !texte;
   }
 
+  function telWa(tel) {
+    let n = String(tel || "").replace(/[^0-9]/g, "");
+    if (n.length === 9) n = "221" + n;
+    return n.length >= 9 ? n : "";
+  }
+
+  // Pendant la livraison : prénom et numéro du livreur, pour que la cliente puisse l'appeler
+  function blocLivreur(c) {
+    const l = c.livreur;
+    const tel = l ? telWa(l.telephone) : "";
+    if (!tel || c.statut !== "EN_ATTENTE") return "";
+    const prenom = l.prenom ? echapper(l.prenom) : "";
+    const message = "Bonjour" + (l.prenom ? " " + l.prenom : "") + ", c'est au sujet de ma commande SORETOUL MARKET " + c.numero + " : ";
+    return '<div class="suivi-livreur">' +
+      "<p>" + icone("livraison") + "<span>Votre livreur" + (prenom ? "&nbsp;: <b>" + prenom + "</b>" : "") +
+        "<small>+" + tel + "</small></span></p>" +
+      '<div class="suivi-livreur-actions">' +
+        '<a class="btn btn-contour" href="tel:+' + tel + '">' + icone("telephone") + "Appeler</a>" +
+        '<a class="btn btn-whatsapp" href="https://wa.me/' + tel + "?text=" + encodeURIComponent(message) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "WhatsApp</a>" +
+      "</div>" +
+      "<small>Pas disponible à ce moment-là&nbsp;? Appelez-le pour convenir d'une autre heure.</small>" +
+    "</div>";
+  }
+
   function dessiner(c, exemple) {
     const annulee = c.statut === "ANNULEE";
     // Étape 2 « En cours de livraison » : dès qu'un livreur a la commande (« Je suis en route »,
@@ -51,7 +75,7 @@
             const etat = i + 1 < etape ? "faite" : i + 1 === etape ? "actuelle" : "a-venir";
             return '<li class="' + etat + '"><span class="suivi-point">' + (i + 1 <= etape ? icone("coche") : "") + "</span>" +
               "<div><b>" + e.titre + "</b>" + (e.detail && i + 1 <= etape ? "<small>" + echapper(e.detail) + "</small>" : "") + "</div></li>";
-          }).join("") + "</ol>") +
+          }).join("") + "</ol>" + blocLivreur(c)) +
       '<ul class="commande-lignes">' + lignes + "</ul>" +
       '<div class="commande-pied"><span>' + (c.zone ? "Livraison : " + echapper(c.zone) : "") + "</span><b>Total " + formaterPrix(c.total) +
         (c.frais_livraison === null ? " + transport" : "") + "</b></div>" +
@@ -64,7 +88,8 @@
   function exemple(numero) {
     const il = function (h) { return new Date(Date.now() - h * 3600e3).toISOString(); };
     return { numero: numero || "SM-1081", statut: "EN_ATTENTE", created_at: il(5), confiee_le: il(1), validee_le: null,
-      zone: "Rufisque", frais_livraison: 1000, total: 17900, lignes: [{ nom: "Pack Essentiel", quantite: 1 }] };
+      zone: "Rufisque", frais_livraison: 1000, total: 17900,
+      livreur: { prenom: "Moussa", telephone: "700000000" }, lignes: [{ nom: "Pack Essentiel", quantite: 1 }] };
   }
 
   async function chercher() {

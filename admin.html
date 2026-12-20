@@ -318,14 +318,14 @@
 <div class="fenetre-export fenetre-livreurs" data-fenetre-livreurs hidden>
   <div class="fenetre-export-boite" role="dialog" aria-modal="true" aria-labelledby="titre-livreurs">
     <h2 id="titre-livreurs">Mes livreurs</h2>
-    <p class="admin-aide">Chaque livreur voit <b>toutes les commandes en attente</b> et touche « Je suis en route » quand il part : elle disparaît alors de la liste des autres, et la cliente voit « En cours de livraison ». Le téléphone de la cliente s'affiche seulement une fois prise. Il ne voit jamais tes coûts, tes bénéfices ni ta caisse. Tu peux aussi donner une commande à un livreur avec le menu « Livreur » de la commande.</p>
+    <p class="admin-aide">Chaque livreur voit <b>toutes les commandes en attente</b> et touche « Je suis en route » quand il part : elle disparaît alors de la liste des autres, et la cliente voit « En cours de livraison ». Le téléphone de la cliente s'affiche seulement une fois prise. Pendant la livraison, la cliente voit le prénom et le numéro du livreur sur la page « Où en est ma commande ? ». Il ne voit jamais tes coûts, tes bénéfices ni ta caisse. Tu peux aussi donner une commande à un livreur avec le menu « Livreur » de la commande.</p>
     <ul class="liste-livreurs" data-liste-livreurs></ul>
     <form class="form-livreur" data-form-livreur novalidate>
       <label>Ajouter un livreur (e-mail de son compte)<input name="email" type="email" inputmode="email" autocomplete="off" required placeholder="ex : moussa@gmail.com"></label>
       <button class="btn btn-principal" type="submit">Ajouter</button>
     </form>
     <ol class="etapes-livreur">
-      <li>Le livreur crée son compte sur la page « Mon compte » du site et confirme son e-mail.</li>
+      <li>Le livreur crée son compte sur la page « Mon compte » du site, confirme son e-mail et <b>met son numéro de téléphone</b> (la cliente le verra pendant la livraison pour pouvoir l'appeler).</li>
       <li>Tu mets son e-mail ci-dessus et tu touches « Ajouter ».</li>
       <li>Tu lui envoies le lien de son espace : <a data-lien-livreur target="_blank" rel="noopener"></a></li>
     </ol>
