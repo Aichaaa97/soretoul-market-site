@@ -95,6 +95,18 @@
               <option value="APPORT">Argent ajouté dans la caisse (+)</option>
             </select>
           </label>
+          <!-- Seulement pour une dépense : mêmes catégories que le Google Sheet -->
+          <label data-champ-categorie hidden>Catégorie
+            <select name="categorie">
+              <option>Livraison</option>
+              <option>Crédit téléphone / internet</option>
+              <option>Publicité (Facebook, TikTok…)</option>
+              <option>Transport / déplacement</option>
+              <option>Emballage</option>
+              <option>Frais Mobile Money</option>
+              <option>Autre</option>
+            </select>
+          </label>
           <label>Montant (F)<input name="montant" type="number" min="1" step="1" inputmode="numeric" required></label>
           <label>Date<input name="date" type="date" required></label>
           <label>Remarque (facultatif)<input name="remarque" maxlength="200" placeholder="ex : 50 sachets"></label>

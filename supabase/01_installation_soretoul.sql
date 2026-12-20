@@ -187,6 +187,20 @@ create table if not exists public.caisse_mouvements (
   created_at timestamptz not null default now()
 );
 create index if not exists caisse_le_idx on public.caisse_mouvements (le);
+-- Catégorie d'une dépense (Livraison, Publicité…), comme dans le Google Sheet
+alter table public.caisse_mouvements add column if not exists categorie text;
+-- Seuil d'alerte de stock propre à chaque produit (5 par défaut)
+alter table public.produits add column if not exists seuil_alerte integer not null default 5;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'caisse_categorie_ok') then
+    alter table public.caisse_mouvements add constraint caisse_categorie_ok
+      check (categorie is null or char_length(categorie) <= 60);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'produits_seuil_ok') then
+    alter table public.produits add constraint produits_seuil_ok check (seuil_alerte >= 0);
+  end if;
+end $$;
 
 -- Lignes de commande (prix copié au moment de l'achat, pour garder l'historique juste)
 create table if not exists public.commande_lignes (
@@ -1217,3 +1231,72 @@ end $$;
 
 revoke execute on function public.modifier_commande(uuid, jsonb, text, text, text, text, text, integer, text, date, date) from public, anon;
 grant  execute on function public.modifier_commande(uuid, jsonb, text, text, text, text, text, integer, text, date, date) to authenticated;
+
+
+-- =====================================================================
+--  COPIE AUTOMATIQUE VERS GOOGLE SHEET (lecture seule)
+--  Le Google Sheet « copie automatique » lit tes données avec une CLÉ
+--  rangée dans son script (jamais sur le site, jamais sur GitHub).
+--  Cette clé permet seulement de LIRE : elle ne peut rien modifier.
+--  Créer ou changer la clé (l'ancienne ne marche plus) : dans le SQL Editor,
+--      select public.nouvelle_cle_export();
+--  puis copie le résultat dans le Google Sheet (menu Soretoul > Régler la clé).
+-- =====================================================================
+
+-- La base garde seulement l'empreinte de la clé (comme un mot de passe)
+create table if not exists public.cles_export (
+  id         bigint generated always as identity primary key,
+  empreinte  text not null unique,
+  created_at timestamptz not null default now()
+);
+alter table public.cles_export enable row level security;   -- aucune règle : personne ne la lit depuis le site
+revoke all on public.cles_export from anon, authenticated;
+
+-- Crée une nouvelle clé (à lancer dans le SQL Editor). Pas appelable depuis le site.
+create or replace function public.nouvelle_cle_export()
+returns text language plpgsql security definer set search_path = '' as $$
+declare
+  v_cle text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+begin
+  delete from public.cles_export where true;   -- une seule clé valable à la fois
+  insert into public.cles_export (empreinte) values (encode(sha256(convert_to(v_cle, 'UTF8')), 'hex'));
+  return v_cle;
+end $$;
+revoke execute on function public.nouvelle_cle_export() from public, anon, authenticated;
+
+-- Tout ce dont le Google Sheet a besoin, en une seule lecture
+create or replace function public.export_google_sheet(p_cle text)
+returns json language plpgsql stable security definer set search_path = '' as $$
+begin
+  if p_cle is null or char_length(p_cle) < 32 or not exists (
+       select 1 from public.cles_export
+        where empreinte = encode(sha256(convert_to(p_cle, 'UTF8')), 'hex')) then
+    raise exception 'Clé refusée.' using errcode = '42501';
+  end if;
+  return json_build_object(
+    'genere_le', now(),
+    'produits', coalesce((select json_agg(x order by x.ordre, x.id) from (
+        select p.id, p.slug, p.nom, p.est_pack, p.categorie, p.type_vente, p.prix, p.prix_barre,
+               p.cout_achat, p.cout_extra, p.commission_unitaire, p.stock_restant, p.seuil_alerte,
+               p.actif, p.ordre,
+               public.stock_disponible(p.id) as stock_disponible,
+               public.cout_revient(p.id)     as cout_revient
+          from public.produits p) x), '[]'::json),
+    'commandes', coalesce((select json_agg(x order by x.created_at) from (
+        select c.id, c.numero, c.created_at, c.validee_le, c.statut, c.canal, c.nom_client, c.telephone,
+               c.adresse, c.zone, c.mode_paiement, c.sous_total, c.reduction, c.frais_livraison, c.total, c.note,
+               (select coalesce(json_agg(json_build_object(
+                         'produit_id', l.produit_id, 'nom_produit', l.nom_produit, 'quantite', l.quantite,
+                         'prix_unitaire', l.prix_unitaire, 'sous_total', l.sous_total,
+                         'type_vente', coalesce(l.type_vente, 'propre'),
+                         'commission_unitaire', l.commission_unitaire, 'cout_unitaire', l.cout_unitaire,
+                         'part_soretoul', l.part_soretoul, 'a_reverser', l.a_reverser,
+                         'est_pack', coalesce((select pr.est_pack from public.produits pr where pr.id = l.produit_id), false)
+                       ) order by l.id), '[]'::json)
+                  from public.commande_lignes l where l.commande_id = c.id) as lignes
+          from public.commandes c) x), '[]'::json),
+    'caisse', coalesce((select json_agg(m order by m.le, m.id) from public.caisse_mouvements m), '[]'::json)
+  );
+end $$;
+revoke execute on function public.export_google_sheet(text) from public;
+grant  execute on function public.export_google_sheet(text) to anon, authenticated;

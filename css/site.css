@@ -1012,7 +1012,7 @@ p { margin: 0 0 1em; }
 }
 
 @media (min-width: 640px) {
-  .ligne-produit-champs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .ligne-produit-champs { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
   .ligne-partenaire-produit .ligne-produit-champs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .admin-periode .admin-aide { flex: 1; }
 }

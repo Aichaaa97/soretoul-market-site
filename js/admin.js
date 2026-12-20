@@ -91,6 +91,8 @@
   }
   function produitParId(id) { return donnees.produits.find(function (p) { return p.id === id; }); }
   function estPartenaire(p) { return p && p.type_vente === "commission"; }
+  // Seuil d'alerte du produit (réglé dans Produits & stock), 5 par défaut
+  function seuil(p) { return typeof p.seuil_alerte === "number" ? p.seuil_alerte : SEUIL_STOCK; }
   function badgePartenaire(commission) {
     return '<span class="badge-partenaire">Partenaire • +' + formaterPrix(commission === null || commission === undefined ? COMMISSION_DEFAUT : commission) + "/vente</span>";
   }
@@ -232,7 +234,7 @@
     }).join("") : '<li class="vide">Aucun produit partenaire.</li>';
 
     // Stock à surveiller : produits propres seulement (le stock partenaire est indicatif)
-    const faibles = donnees.produits.filter(function (p) { return !p.est_pack && !estPartenaire(p) && p.actif && p.stock_restant <= SEUIL_STOCK; });
+    const faibles = donnees.produits.filter(function (p) { return !p.est_pack && !estPartenaire(p) && p.actif && p.stock_restant <= seuil(p); });
     $("[data-alertes]").innerHTML = faibles.length ? faibles.map(function (p) {
       const rupture = p.stock_restant === 0;
       return '<li class="' + (rupture ? "epuise" : "attention") + '">' + icone("info") +
@@ -339,7 +341,7 @@
     const derniers = donnees.caisse.slice().sort(function (a, b) { return Date.parse(b.le) - Date.parse(a.le) || b.id - a.id; }).slice(0, 10);
     $("[data-caisse-mouvements]").innerHTML = derniers.length ? derniers.map(function (m) {
       const c = CAISSE[m.type];
-      return "<li><span>" + dateCourte(m.le) + " · <b>" + c.texte + "</b>" + (m.remarque ? "<small>" + echapper(m.remarque) + "</small>" : "") + "</span>" +
+      return "<li><span>" + dateCourte(m.le) + " · <b>" + c.texte + (m.categorie ? " · " + echapper(m.categorie) : "") + "</b>" + (m.remarque ? "<small>" + echapper(m.remarque) + "</small>" : "") + "</span>" +
         '<span class="caisse-montant">' + (c.signe < 0 ? "− " : c.signe > 0 ? "+ " : "") + formaterPrix(m.montant) + "</span>" +
         '<button class="lien-supprimer" type="button" data-supprimer-mvt="' + m.id + '">Supprimer</button></li>';
     }).join("") : '<li class="caisse-vide">Aucun mouvement pour le moment.</li>';
@@ -369,6 +371,12 @@
     Panier.notifier("Mouvement supprimé");
     charger();
   }
+  // « Catégorie » visible seulement quand on note une dépense
+  function majCategorie() {
+    const f = $('[data-form-caisse="mouvement"]');
+    $("[data-champ-categorie]", f).hidden = f.type.value !== "DEPENSE";
+  }
+  $('[data-form-caisse="mouvement"] [name="type"]').addEventListener("change", majCategorie);
   function fermerFormsCaisse() {
     document.querySelectorAll("[data-form-caisse]").forEach(function (f) { f.hidden = true; });
   }
@@ -706,7 +714,7 @@
     const partenaires = donnees.produits.filter(estPartenaire);
 
     $("[data-liste-produits]").innerHTML = propres.map(function (p) {
-      const faible = !p.est_pack && p.stock_restant <= SEUIL_STOCK;
+      const faible = !p.est_pack && p.stock_restant <= seuil(p);
       return '<form class="ligne-produit' + (p.actif ? "" : " en-pause") + '" data-produit="' + p.id + '">' +
         teteProduit(p, (faible ? '<span class="note-stock">' + (p.stock_restant === 0 ? "Épuisé" : "Stock faible") + "</span> · " : "") + marge(p)) +
         '<div class="ligne-produit-champs">' +
@@ -716,7 +724,8 @@
             ? infoCalcul("Coût des articles", coutArticlesPack(p) === null ? "—" : formaterPrix(coutArticlesPack(p)), "calculé tout seul")
             : champ("Coût d'achat", "cout_achat", p.cout_achat, { vide: "à remplir" })) +
           champ("Emballage & cadeaux", "cout_extra", p.cout_extra, { vide: "0", pas: 1 }) +
-          (p.est_pack ? stockPack(p) : champ("Stock", "stock", p.stock_restant, { pas: 1, requis: true })) +
+          (p.est_pack ? stockPack(p) : champ("Stock", "stock", p.stock_restant, { pas: 1, requis: true }) +
+            champ("Alerte si stock ≤", "seuil_alerte", seuil(p), { requis: true })) +
         "</div>" + piedProduit(p) +
       "</form>";
     }).join("");
@@ -754,6 +763,10 @@
     if (maj.prix === null || isNaN(maj.prix) || maj.prix < 0) { Panier.notifier("Vérifie le prix."); return; }
     if (!p.est_pack) {
       maj.stock_restant = entier(f.stock);
+      if (f.seuil_alerte) {
+        maj.seuil_alerte = entier(f.seuil_alerte);
+        if (maj.seuil_alerte === null || isNaN(maj.seuil_alerte) || maj.seuil_alerte < 0) { Panier.notifier("Vérifie le seuil d'alerte."); return; }
+      }
       if (maj.stock_restant === null || isNaN(maj.stock_restant) || maj.stock_restant < 0) { Panier.notifier("Vérifie le stock."); return; }
     }
     if (estPartenaire(p)) {
@@ -936,6 +949,7 @@
       if (!ouvert) {
         f.reset();
         if (f.date) { f.date.value = aujourdhui(); f.date.max = aujourdhui(); }
+        majCategorie();
         f.hidden = false;
         f.montant.focus();
       }
@@ -970,7 +984,9 @@
       type: recompter ? "DEPART" : f.type.value,
       montant: montant,
       le: recompter ? new Date().toISOString() : momentDe(f.date.value),
-      remarque: f.remarque.value.trim() || null
+      remarque: f.remarque.value.trim() || null,
+      // Catégorie seulement pour une dépense (Livraison, Publicité…)
+      categorie: !recompter && f.type.value === "DEPENSE" ? f.categorie.value : null
     };
     if (!recompter && f.date.value > aujourdhui()) { Panier.notifier("La date ne peut pas être dans le futur."); return; }
     const bouton = f.querySelector('[type="submit"]');
