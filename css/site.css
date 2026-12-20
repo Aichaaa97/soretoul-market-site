@@ -186,6 +186,27 @@ p { margin: 0 0 1em; }
 .suggestions img { border-radius: 8px; border: 1px solid var(--gris-bordure); }
 .suggestions b { color: var(--bleu); }
 .suggestions .aucun { padding: 10px 0; color: var(--gris-texte); }
+/* Recherche par photo (bouton appareil photo + panneau) */
+.recherche-photo { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; color: var(--bleu); background: var(--gris-fond); cursor: pointer; }
+.recherche-photo .icone { width: 22px; height: 22px; }
+.recherche-photo:hover, .recherche-photo:focus-within { background: #E2E9F5; }
+.photo-recherche { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--gris-fond); }
+.photo-recherche[hidden], .photo-secours[hidden], .photo-recherche .photo-aide[hidden] { display: none; }
+.photo-tete { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; }
+.photo-tete img { width: 64px; height: 64px; object-fit: cover; border-radius: 12px; border: 1px solid var(--gris-bordure); }
+.photo-etat { margin: 0 0 4px; font-size: .92rem; }
+.photo-etat b { display: block; color: var(--bleu); }
+.photo-etat small { display: block; color: var(--gris-texte); font-size: .8rem; }
+.photo-etat.en-cours b::after { content: ""; display: inline-block; width: 14px; height: 14px; margin-left: 8px; vertical-align: -2px; border: 2px solid var(--gris-bordure); border-top-color: var(--cyan); border-radius: 50%; animation: tourne .8s linear infinite; }
+@keyframes tourne { to { transform: rotate(360deg); } }
+.photo-fermer { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: .82rem; font-weight: 600; color: var(--gris-texte); cursor: pointer; }
+.photo-fermer .icone { width: 16px; height: 16px; }
+.photo-resultats { margin-top: 8px; }
+.photo-secours { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--gris-fond); }
+.photo-secours > p:first-child { margin: 0 0 10px; font-size: .88rem; }
+.photo-secours .btn { min-height: 42px; padding: 8px 16px; margin-bottom: 8px; }
+.photo-recherche .photo-aide { margin: 0 0 4px; font-size: .8rem; color: var(--gris-texte); }
+.photo-recherche .photo-aide a { color: var(--bleu); font-weight: 600; }
 @media (max-width: 639px) { .recherche .btn { display: none; } }
 
 /* ---------- Sections ---------- */
@@ -571,6 +592,16 @@ p { margin: 0 0 1em; }
 .guide-num { margin: 0 0 4px; font-size: .75rem; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--cyan); }
 .guide h2 { font-size: clamp(1.5rem, 6vw, 2rem); margin-bottom: 8px; }
 .guide-intro { margin: 0 0 18px; color: var(--gris-texte); }
+/* Recherche dans la page Utilisation */
+.guides-recherche { display: flex; align-items: center; gap: 10px; max-width: 520px; margin: 22px auto 0; padding: 0 16px; border-radius: 999px; background: var(--blanc); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+.guides-recherche .icone { width: 22px; height: 22px; color: var(--gris-texte); display: block; }
+.guides-recherche input { flex: 1; min-width: 0; height: 50px; border: 0; background: transparent; font: inherit; font-size: 16px; color: var(--texte); outline: none; }
+.page-tete p.guides-resultat { margin-top: 12px; font-size: .9rem; color: var(--blanc); }
+.guides-resultat button { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--blanc); text-decoration: underline; cursor: pointer; }
+.guide[hidden], .guides-choix a[hidden], .guides-aucun[hidden], .guides-resultat[hidden] { display: none; }
+.guides-aucun { padding: 40px 0; text-align: center; }
+.guides-aucun p { color: var(--gris-texte); margin: 0 0 16px; }
+.guides-aucun .btn { margin: 4px; }
 .etapes { list-style: none; counter-reset: etape; margin: 0 0 18px; padding: 0; display: grid; gap: 12px; }
 .etapes li { counter-increment: etape; position: relative; padding-left: 44px; min-height: 32px; }
 .etapes li::before { content: counter(etape); position: absolute; left: 0; top: -2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--bleu-voile); color: var(--bleu); font-weight: 700; font-size: .9rem; }

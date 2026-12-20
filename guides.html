@@ -37,6 +37,12 @@
       <p class="hero-sur">Utilisation</p>
       <h1>Comment bien <em>utiliser</em> vos produits</h1>
       <p>Merci pour votre commande&nbsp;! Choisissez votre produit&nbsp;: une courte vidéo et des étapes simples.</p>
+      <!-- Recherche : le guide trouvé monte tout en haut (js/guides.js) -->
+      <form class="guides-recherche" role="search" data-guides-recherche>
+        <span data-icone="recherche"></span>
+        <input type="search" name="q" placeholder="Quel produit ? (hydropulseur, brosse…)" aria-label="Chercher un produit dans les explications" autocomplete="off" enterkeyhint="search">
+      </form>
+      <p class="guides-resultat" data-guides-resultat aria-live="polite" hidden></p>
     </div>
   </section>
 

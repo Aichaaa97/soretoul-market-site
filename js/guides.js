@@ -78,6 +78,80 @@
     zone.querySelectorAll("video").forEach(function (v) { if (v !== e.target) v.pause(); });
   }, true);
 
+  /* ---------- Recherche : les guides trouvés montent tout en haut ----------
+     Cherche dans le nom, les mots-clés (mots: dans guides-data.js), l'intro
+     et les étapes. Le nom compte plus que le reste pour le classement. */
+  const formRech = document.querySelector("[data-guides-recherche]");
+  const resultat = document.querySelector("[data-guides-resultat]");
+  if (formRech) {
+    const champRech = formRech.q;
+    const articles = Array.prototype.slice.call(zone.querySelectorAll(".guide"));
+    const pastilles = Array.prototype.slice.call(choix.querySelectorAll("a"));
+    const aucun = document.createElement("div");
+    aucun.className = "guides-aucun";
+    aucun.hidden = true;
+    zone.appendChild(aucun);
+    function simplifier(t) { return (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+    const textes = GUIDES.map(function (g) {
+      return {
+        nom: simplifier(g.nom + " " + g.slug.replace(/-/g, " ")),
+        mots: simplifier(g.mots),
+        reste: simplifier(g.intro + " " + g.etapes.join(" ") + " " + (g.astuce || ""))
+      };
+    });
+    function points(t, mot) {
+      if ((" " + t.nom).indexOf(" " + mot) >= 0) return 10;   // début d'un mot du nom (« hydro »)
+      if (t.nom.indexOf(mot) >= 0) return 6;
+      if ((" " + t.mots).indexOf(" " + mot) >= 0) return 4;
+      if (mot.length >= 3 && t.reste.indexOf(mot) >= 0) return 1;
+      return 0;
+    }
+    function chercher() {
+      const mots = simplifier(champRech.value).split(" ").filter(function (m) { return m.length >= 2; });
+      if (!mots.length) {
+        articles.forEach(function (a) { a.hidden = false; zone.insertBefore(a, aucun); });
+        pastilles.forEach(function (p) { p.hidden = false; });
+        choix.parentElement.hidden = false;
+        aucun.hidden = true;
+        resultat.hidden = true;
+        return 0;
+      }
+      const notes = textes.map(function (t, i) {
+        let total = 0;
+        mots.forEach(function (m) { total += points(t, m); });
+        return { i: i, total: total };
+      }).filter(function (n) { return n.total > 0; })
+        .sort(function (a, b) { return b.total - a.total || a.i - b.i; });
+      const garde = {};
+      notes.forEach(function (n) { garde[n.i] = true; zone.insertBefore(articles[n.i], aucun); });
+      articles.forEach(function (a, i) { a.hidden = !garde[i]; if (!garde[i]) zone.insertBefore(a, aucun); });
+      pastilles.forEach(function (p, i) { p.hidden = !garde[i]; });
+      choix.parentElement.hidden = !notes.length;   // bande des pastilles vide : on la cache
+      aucun.hidden = notes.length > 0;
+      if (!notes.length) {
+        aucun.innerHTML = "<p>Aucune explication trouvée pour « " + echapper(champRech.value.trim()) + " ».</p>" +
+          '<a class="btn btn-whatsapp" href="' + echapper(lienWhatsApp("Bonjour SORETOUL MARKET, j'ai besoin d'aide pour utiliser : " + champRech.value.trim())) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Demander sur WhatsApp</a>" +
+          '<button class="btn btn-contour" type="button" data-tout-voir>Voir tous les produits</button>';
+      }
+      resultat.innerHTML = notes.length
+        ? notes.length + (notes.length > 1 ? " produits trouvés" : " produit trouvé") + ' · <button type="button" data-tout-voir>Tout afficher</button>'
+        : "";
+      resultat.hidden = !notes.length;
+      return notes.length;
+    }
+    function toutVoir() { champRech.value = ""; chercher(); champRech.focus(); }
+    champRech.addEventListener("input", chercher);
+    formRech.addEventListener("submit", function (e) {
+      e.preventDefault();
+      chercher();
+      champRech.blur();   // ferme le clavier du téléphone
+      if (!champRech.value.trim()) return;
+      const premier = articles.filter(function (a) { return !a.hidden; })[0];
+      (premier || aucun).scrollIntoView({ behavior: "smooth" });
+    });
+    document.addEventListener("click", function (e) { if (e.target.closest("[data-tout-voir]")) toutVoir(); });
+  }
+
   /* Arrivée par un lien guides.html#produit : on va au bon endroit une fois la page construite */
   if (location.hash) {
     const cible = document.getElementById(location.hash.slice(1));

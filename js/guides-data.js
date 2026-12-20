@@ -13,6 +13,8 @@
    B. Ta vidéo sur YouTube (mise en « Non répertoriée ») :
       1. Copie son lien, par exemple : https://youtu.be/AbCdEf12345
       2. Colle SEULEMENT la fin :  video: "AbCdEf12345"
+   mots = d'autres mots que la cliente peut taper dans la recherche
+   (séparés par des virgules). Le nom du produit est déjà cherché.
    Tant que video est vide (""), la page affiche « Vidéo bientôt disponible ».
    ===================================================================== */
 
@@ -20,6 +22,7 @@ const GUIDES = [
   {
     slug: "hydropulseur",
     nom: "Hydropulseur",
+    mots: "jet d'eau, hydro, irrigateur, eau, gencives, entre les dents, fil dentaire",
     video: "",
     intro: "Le jet d'eau nettoie entre les dents et sous les gencives, là où la brosse ne passe pas.",
     etapes: [
@@ -36,6 +39,7 @@ const GUIDES = [
   {
     slug: "brosse-electrique",
     nom: "Brosse électrique",
+    mots: "brosse à dents, électrique, brossage, dents, recharge",
     video: "",
     intro: "Un brossage plus efficace qu'une brosse manuelle, sans forcer.",
     etapes: [
@@ -52,6 +56,7 @@ const GUIDES = [
   {
     slug: "gratte-langue",
     nom: "Gratte-langue 3 en 1",
+    mots: "langue, haleine, mauvaise haleine, racloir, nettoyeur de langue",
     video: "",
     intro: "Enlève les dépôts sur la langue, première cause de mauvaise haleine. Vous avez 3 formes : choisissez celle qui vous convient.",
     etapes: [
@@ -67,6 +72,7 @@ const GUIDES = [
   {
     slug: "sterilisateur",
     nom: "Stérilisateur",
+    mots: "stériliser, désinfecter, UV, porte-brosse, distributeur de dentifrice, dentifrice, microbes",
     video: "",
     intro: "Désinfecte vos brosses à dents avec la lumière UV et distribue le dentifrice proprement.",
     etapes: [
@@ -82,6 +88,7 @@ const GUIDES = [
   {
     slug: "sticks",
     nom: "Sticks bain de bouche",
+    mots: "bain de bouche, bâtonnets, haleine, fraîcheur, voyage",
     video: "",
     intro: "Offerts dans tous les packs : une haleine fraîche, même en déplacement.",
     etapes: [
@@ -96,6 +103,7 @@ const GUIDES = [
   {
     slug: "masseur",
     nom: "Masseur chauffant",
+    mots: "massage, chauffant, chaleur, genou, épaule, coude, douleur, articulation",
     video: "",
     intro: "Chaleur + massage pour soulager le genou, l'épaule ou le coude.",
     etapes: [
@@ -111,6 +119,7 @@ const GUIDES = [
   {
     slug: "lampe-led",
     nom: "Lampe LED projecteur",
+    mots: "lampe, LED, projecteur, lumière, veilleuse, aurore boréale, ciel, chambre, ambiance",
     video: "",
     intro: "Transforme votre chambre en ciel d'aurore boréale, pour une ambiance douce.",
     etapes: [

@@ -302,6 +302,7 @@ const Panier = (function () {
     if (localisation) message.push("Localisation : " + localisation);
     message.push("Paiement : " + f.paiement.value);
     if (f.note.value.trim()) message.push("Note : " + f.note.value.trim());
+    message.push("", "Merci de confirmer ma commande 🙏");
     garderInfos(f);
     // Le panier est vidé (sa copie permet de le remettre si le message n'a pas été envoyé)
     garder(CLE_ENVOYE, JSON.stringify(lire()));

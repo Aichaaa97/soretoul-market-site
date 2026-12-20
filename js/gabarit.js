@@ -46,9 +46,27 @@ const PAGES_MENU = [
       <form class="conteneur recherche" action="boutique" role="search">
         ${icone("recherche")}
         <input type="search" name="q" placeholder="Rechercher un produit (hydropulseur, masseur…)" aria-label="Rechercher un produit" autocomplete="off">
+        <label class="recherche-photo" title="Chercher avec une photo">${icone("photo")}<span class="visuellement-cache">Chercher avec une photo</span><input type="file" accept="image/*" data-photo-recherche hidden></label>
         <button class="btn btn-principal" type="submit">Rechercher</button>
       </form>
       <ul class="conteneur suggestions" aria-label="Suggestions"></ul>
+      <!-- Recherche par photo : la photo reste sur le téléphone (js/recherche-photo.js) -->
+      <div class="conteneur photo-recherche" data-photo-panneau hidden>
+        <div class="photo-tete">
+          <img alt="Votre photo" data-photo-apercu>
+          <div>
+            <p class="photo-etat" data-photo-etat aria-live="polite"></p>
+            <button class="photo-fermer" type="button" data-photo-annuler>${icone("fermer")}Fermer</button>
+          </div>
+        </div>
+        <ul class="suggestions photo-resultats" data-photo-resultats></ul>
+        <div class="photo-secours" data-photo-secours hidden>
+          <p>Vous ne trouvez pas ? Envoyez-nous la photo, on vous répond vite.</p>
+          <button class="btn btn-whatsapp" type="button" data-photo-envoyer>${icone("whatsapp")}Envoyer la photo sur WhatsApp</button>
+          <p class="photo-aide" data-photo-aide hidden>Dans WhatsApp, touchez le trombone 📎 puis choisissez votre photo.</p>
+          <p class="photo-aide">Notre numéro n'est pas dans vos contacts ? <a data-lien="whatsapp" data-message="Bonjour SORETOUL MARKET, avez-vous ce produit ? Je vous envoie la photo." target="_blank" rel="noopener">Ouvrez notre discussion</a>, puis joignez la photo avec le trombone 📎.</p>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -171,6 +189,95 @@ const PAGES_MENU = [
     listeSugg.innerHTML = trouves.length ? trouves.map(function (p) {
       return '<li><a href="produit?p=' + encodeURIComponent(p.slug) + '"><img src="' + echapper(p.image) + '" alt="" width="44" height="44"><span>' + echapper(p.nom) + "</span><b>" + formaterPrix(p.prix) + "</b></a></li>";
     }).join("") : '<li class="aucun">Aucun produit trouvé.</li>';
+  });
+
+  /* ---------- Recherche par photo ----------
+     La cliente choisit une photo (appareil photo ou galerie). Le fichier
+     js/recherche-photo.js (chargé seulement à ce moment-là) la compare aux
+     photos des produits, dans son téléphone : elle n'est envoyée nulle part.
+     On affiche les produits qui ressemblent. En dessous, en secours :
+     « Envoyer la photo sur WhatsApp » (partage du téléphone, ou notre
+     discussion WhatsApp sur ordinateur). */
+  const entreePhoto = barre.querySelector("[data-photo-recherche]");
+  const panneauPhoto = barre.querySelector("[data-photo-panneau]");
+  const apercuPhoto = barre.querySelector("[data-photo-apercu]");
+  const etatPhoto = barre.querySelector("[data-photo-etat]");
+  const resultatsPhoto = barre.querySelector("[data-photo-resultats]");
+  const secoursPhoto = barre.querySelector("[data-photo-secours]");
+  const aidePhoto = barre.querySelector("[data-photo-aide]");
+  const textePhoto = "Bonjour SORETOUL MARKET, avez-vous ce produit ? Je vous envoie la photo.";
+  let fichierPhoto = null;
+  let tourPhoto = 0;   // si elle change de photo pendant la recherche, on ignore l'ancienne
+  let scriptPhoto = null;
+  function chargerRecherchePhoto() {
+    if (!scriptPhoto) {
+      scriptPhoto = new Promise(function (ok, ko) {
+        const s = document.createElement("script");
+        s.src = "js/recherche-photo.js";
+        s.onload = ok;
+        s.onerror = function () { scriptPhoto = null; ko(new Error("Chargement impossible")); };
+        document.head.appendChild(s);
+      });
+    }
+    return scriptPhoto;
+  }
+  function fermerPhoto() {
+    tourPhoto++;
+    if (apercuPhoto.src) URL.revokeObjectURL(apercuPhoto.src);
+    apercuPhoto.removeAttribute("src");
+    fichierPhoto = null;
+    entreePhoto.value = "";
+    resultatsPhoto.innerHTML = "";
+    panneauPhoto.hidden = true;
+  }
+  entreePhoto.addEventListener("change", async function () {
+    const f = entreePhoto.files && entreePhoto.files[0];
+    if (!f || !/^image\//.test(f.type)) return;
+    const tour = ++tourPhoto;
+    if (apercuPhoto.src) URL.revokeObjectURL(apercuPhoto.src);
+    fichierPhoto = f;
+    apercuPhoto.src = URL.createObjectURL(f);
+    listeSugg.innerHTML = "";
+    resultatsPhoto.innerHTML = "";
+    secoursPhoto.hidden = true;
+    aidePhoto.hidden = true;
+    etatPhoto.classList.add("en-cours");
+    etatPhoto.innerHTML = "<b>Recherche en cours…</b><small>La première fois, cela peut prendre quelques secondes.</small>";
+    panneauPhoto.hidden = false;
+    let trouves = null;
+    try {
+      await chargerRecherchePhoto();
+      const produits = (typeof CATALOGUE !== "undefined" ? CATALOGUE : []).filter(function (p) { return p.image && p.prix; });
+      trouves = await window.chercherParPhoto(f, produits);
+    } catch (e) { trouves = null; }
+    if (tour !== tourPhoto) return;   // une autre photo a été choisie entre-temps
+    etatPhoto.classList.remove("en-cours");
+    if (trouves === null) {
+      etatPhoto.innerHTML = "<b>La recherche n'a pas marché</b><small>Vérifiez votre connexion, ou envoyez-nous la photo.</small>";
+    } else if (!trouves.length) {
+      etatPhoto.innerHTML = "<b>Aucun produit ne ressemble à votre photo</b><small>Envoyez-la-nous : on vous dit si on peut l'avoir.</small>";
+    } else {
+      etatPhoto.innerHTML = "<b>" + (trouves.length > 1 ? "Produits qui ressemblent" : "Produit qui ressemble") + " à votre photo</b>";
+      resultatsPhoto.innerHTML = trouves.map(function (t) {
+        const p = t.produit;
+        return '<li><a href="produit?p=' + encodeURIComponent(p.slug) + '"><img src="' + echapper(p.image) + '" alt="" width="44" height="44"><span>' + echapper(p.nom) + "</span><b>" + formaterPrix(p.prix) + "</b></a></li>";
+      }).join("");
+    }
+    secoursPhoto.hidden = false;
+  });
+  barre.querySelector("[data-photo-annuler]").addEventListener("click", fermerPhoto);
+  barre.querySelector("[data-photo-envoyer]").addEventListener("click", async function () {
+    if (!fichierPhoto) return;
+    if (navigator.canShare && navigator.canShare({ files: [fichierPhoto] })) {
+      try {
+        await navigator.share({ files: [fichierPhoto], text: textePhoto });
+        return;
+      } catch (e) {
+        if (e && e.name === "AbortError") return;   // elle a fermé le partage
+      }
+    }
+    window.open(lienWhatsApp(textePhoto), "_blank", "noopener");
+    aidePhoto.hidden = false;
   });
 
   /* ---------- Menu burger ---------- */
