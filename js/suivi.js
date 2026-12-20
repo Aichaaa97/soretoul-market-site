@@ -26,11 +26,14 @@
 
   function dessiner(c, exemple) {
     const annulee = c.statut === "ANNULEE";
-    // Étape 2 : quand le livreur touche « Je suis en route » (ou toi « En route / Colis envoyé »)
-    const etape = c.statut === "VALIDEE" ? 3 : c.en_route_le ? 2 : 1;
+    // Étape 2 « En cours de livraison » : dès qu'un livreur a la commande (« Je la prends »,
+    // ou confiée par l'Admin), ou quand l'Admin touche « En route / Colis envoyé »
+    const enCours = c.en_route_le || c.confiee_le;
+    const etape = c.statut === "VALIDEE" ? 3 : enCours ? 2 : 1;
     const etapes = [
-      { titre: "Commande reçue", detail: quand(c.created_at) + (c.confiee_le && !c.en_route_le && c.statut === "EN_ATTENTE" ? " · un livreur s'occupe de votre commande" : "") },
-      { titre: "En cours de livraison", detail: c.en_route_le ? "En route depuis " + quand(c.en_route_le) : "" },
+      { titre: "Commande reçue", detail: quand(c.created_at) },
+      { titre: "En cours de livraison", detail: c.confiee_le ? "Prise par le livreur · " + quand(c.confiee_le)
+          : c.en_route_le ? "En route depuis " + quand(c.en_route_le) : "" },
       { titre: "Livrée", detail: c.validee_le ? quand(c.validee_le) : "" }
     ];
     const lignes = (c.lignes || []).map(function (l) {
@@ -60,7 +63,7 @@
 
   function exemple(numero) {
     const il = function (h) { return new Date(Date.now() - h * 3600e3).toISOString(); };
-    return { numero: numero || "SM-1081", statut: "EN_ATTENTE", created_at: il(5), confiee_le: il(2), en_route_le: il(1), validee_le: null,
+    return { numero: numero || "SM-1081", statut: "EN_ATTENTE", created_at: il(5), confiee_le: il(1), validee_le: null,
       zone: "Rufisque", frais_livraison: 1000, total: 17900, lignes: [{ nom: "Pack Essentiel", quantite: 1 }] };
   }
 
