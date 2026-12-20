@@ -406,6 +406,7 @@
         '<div class="commande-client">' +
           "<p><b>" + echapper(c.nom_client) + "</b>" + (c.telephone ? " · " + echapper(c.telephone) : "") + "</p>" +
           (c.adresse ? "<p>" + icone("lieu") + echapper(c.adresse) + (c.zone ? " — " + echapper(c.zone) : "") + "</p>" : "") +
+          (/^https?:\/\/\S+$/i.test(c.localisation || "") ? '<p><a class="lien-carte" href="' + echapper(c.localisation).replace(/"/g, "&quot;") + '" target="_blank" rel="noopener noreferrer">' + icone("lieu") + "Voir sur la carte</a></p>" : "") +
           "<p>" + icone("paiement") + (PAIEMENTS[c.mode_paiement] || c.mode_paiement) + (c.user_id ? ' · <span class="etiquette-compte">a un compte</span>' : "") + "</p>" +
           (c.note ? '<p class="commande-note">« ' + echapper(c.note) + " »</p>" : "") +
         "</div>" +
@@ -893,10 +894,10 @@
   document.addEventListener("click", function (e) {
     const ex = e.target.closest("[data-export]");
     if (ex && ex.dataset.export === "commandes") {
-      exporter("soretoul-commandes", "Exporter les commandes", [["Numéro", "Date", "Source", "Statut", "Client", "Téléphone", "Adresse", "Zone", "Paiement", "Articles", "Sous-total", "Réduction", "Mon CA & commissions", "À reverser partenaire", "Livraison", "Total", "Note"]]
+      exporter("soretoul-commandes", "Exporter les commandes", [["Numéro", "Date", "Source", "Statut", "Client", "Téléphone", "Adresse", "Localisation", "Zone", "Paiement", "Articles", "Sous-total", "Réduction", "Mon CA & commissions", "À reverser partenaire", "Livraison", "Total", "Note"]]
         .concat(donnees.commandes.map(function (c) {
           const b = bilan([c]);
-          return [c.numero, new Date(c.created_at).toLocaleString("fr-FR"), c.canal === "MANUEL" ? "Ajoutée par toi" : "Site", STATUTS[c.statut].texte, c.nom_client, c.telephone, c.adresse, c.zone,
+          return [c.numero, new Date(c.created_at).toLocaleString("fr-FR"), c.canal === "MANUEL" ? "Ajoutée par toi" : "Site", STATUTS[c.statut].texte, c.nom_client, c.telephone, c.adresse, c.localisation || "", c.zone,
             PAIEMENTS[c.mode_paiement], (c.commande_lignes || []).map(function (l) { return l.quantite + " x " + l.nom_produit; }).join(" + "),
             c.sous_total, c.reduction || 0, b.soretoul, b.reverser, c.frais_livraison, c.total, c.note];
         })));
@@ -1244,7 +1245,7 @@
         statut: i < 3 ? "EN_ATTENTE" : (i % 9 === 4 ? "ANNULEE" : "VALIDEE"), nom_client: g[0], telephone: g[1],
         adresse: g[3], zone: g[2], email: i % 4 === 0 ? g[0].split(" ")[1].toLowerCase() + "@exemple.sn" : null, accepte_marketing: i % 8 === 0,
         mode_paiement: i % 3 === 0 ? "WAVE" : "LIVRAISON", user_id: i % 4 === 0 ? "u" : null,
-        note: i === 1 ? "Livrer après 18h" : null, sous_total: st, frais_livraison: frais, total: st + (frais || 0), reduction: i % 7 === 5 ? 500 : 0,
+        note: i === 1 ? "Livrer après 18h" : null, localisation: i === 0 ? "https://maps.google.com/?q=14.716700,-17.273000" : null, sous_total: st, frais_livraison: frais, total: st + (frais || 0), reduction: i % 7 === 5 ? 500 : 0,
         commande_lignes: [{ nom_produit: p.nom, quantite: pa[1], prix_unitaire: p.prix, produit_id: p.id, type_vente: p.type_vente,
           commission_unitaire: p.commission_unitaire, cout_unitaire: null }]
       });

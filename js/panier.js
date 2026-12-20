@@ -157,7 +157,8 @@ const Panier = (function () {
     try {
       garder(CLE_INFOS, JSON.stringify({
         prenom: f.prenom.value.trim(), nom: f.nom.value.trim(), telephone: f.telephone.value.trim(),
-        adresse: f.adresse.value.trim(), zone: f.zone.value, email: f.email.value.trim()
+        adresse: f.adresse.value.trim(), zone: f.zone.value, email: f.email.value.trim(),
+        localisation: lienLocalisation(f.localisation.value) || ""
       }));
     } catch (e) { /* navigateur plein ou privé */ }
   }
@@ -166,13 +167,64 @@ const Panier = (function () {
     let infos = null;
     try { infos = JSON.parse(localStorage.getItem(CLE_INFOS)); } catch (e) { infos = null; }
     if (!f || !infos) return;
-    ["prenom", "nom", "telephone", "adresse", "email"].forEach(function (champ) {
-      if (!f[champ].value && infos[champ]) f[champ].value = infos[champ];
+    ["prenom", "nom", "telephone", "adresse", "email", "localisation"].forEach(function (champ) {
+      if (f[champ] && !f[champ].value && infos[champ]) f[champ].value = infos[champ];
     });
     if (!f.zone.value && infos.zone && f.zone.querySelector('option[value="' + infos.zone + '"]')) {
       f.zone.value = infos.zone;
       majTotaux();
     }
+  }
+
+  /* ---------- Localisation (facultatif) ----------
+     Le client touche « Utiliser ma position » (le téléphone donne le point GPS)
+     ou colle un lien de carte. On garde seulement le lien http(s), même si le
+     client a collé tout un message (« Ma position : https://… »). */
+  function lienLocalisation(texte) {
+    const t = (texte || "").trim();
+    if (!t) return "";
+    let m = t.match(/https?:\/\/[^\s<>"']+/i);
+    if (!m) m = t.match(/(?:^|\s)((?:www\.|maps\.|goo\.gl\/|maps\.app\.goo\.gl\/)[^\s<>"']+)/i);
+    if (!m) return null;                       // du texte sans lien : refusé
+    const lien = (m[1] || m[0]).replace(/[.,;)]+$/, "");
+    const complet = /^https?:\/\//i.test(lien) ? lien : "https://" + lien;
+    return complet.length <= 500 ? complet : null;
+  }
+  function aideLocalisation(f, texte, ok) {
+    const aide = f.querySelector("[data-aide-localisation]");
+    if (!aide) return;
+    aide.textContent = texte;
+    aide.classList.toggle("ok", !!ok);
+  }
+  function verifierLocalisation(f) {
+    const champ = f.localisation;
+    if (!champ) return;
+    const lien = lienLocalisation(champ.value);
+    champ.setCustomValidity(lien === null ? "Colle un lien de carte (il commence par https://), ou laisse vide." : "");
+  }
+  function utiliserMaPosition(bouton) {
+    const f = bouton.form;
+    if (!navigator.geolocation) {
+      aideLocalisation(f, "Ton téléphone ne permet pas ça : colle plutôt ton lien Google Maps.");
+      return;
+    }
+    const texte = bouton.innerHTML;
+    bouton.disabled = true;
+    bouton.textContent = "Recherche de ta position…";
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      const lat = pos.coords.latitude.toFixed(6), lng = pos.coords.longitude.toFixed(6);
+      f.localisation.value = "https://maps.google.com/?q=" + lat + "," + lng;
+      verifierLocalisation(f);
+      aideLocalisation(f, "✓ Position ajoutée. Vérifie que tu es bien à l'adresse de livraison.", true);
+      bouton.disabled = false;
+      bouton.innerHTML = texte;
+    }, function (err) {
+      aideLocalisation(f, err.code === 1
+        ? "Position refusée. Autorise la localisation dans ton navigateur, ou colle ton lien Google Maps."
+        : "Position introuvable pour l'instant. Réessaie, ou colle ton lien Google Maps.");
+      bouton.disabled = false;
+      bouton.innerHTML = texte;
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   }
 
   const MODES_PAIEMENT = { "Paiement à la livraison": "LIVRAISON", "Wave": "WAVE", "Orange Money": "ORANGE_MONEY" };
@@ -185,7 +237,9 @@ const Panier = (function () {
   async function commander(e) {
     e.preventDefault();
     const f = e.target;
+    verifierLocalisation(f);
     if (!f.reportValidity()) return;
+    const localisation = lienLocalisation(f.localisation.value) || "";
     const erreur = document.getElementById("erreur-commande");
     const bouton = f.querySelector('[type="submit"]');
     erreur.hidden = true;
@@ -199,6 +253,7 @@ const Panier = (function () {
           nom: (f.prenom.value.trim() + " " + f.nom.value.trim()).trim(),
           telephone: f.telephone.value.trim(),
           adresse: f.adresse.value.trim(),
+          localisation: localisation,
           zone: f.zone.value,
           paiement: MODES_PAIEMENT[f.paiement.value] || "LIVRAISON",
           note: f.note.value.trim(),
@@ -242,9 +297,10 @@ const Panier = (function () {
       "*Mes informations :*",
       "Nom : " + f.prenom.value.trim() + " " + f.nom.value.trim(),
       "Téléphone : " + f.telephone.value.trim(),
-      "Adresse : " + f.adresse.value.trim(),
-      "Paiement : " + f.paiement.value
+      "Adresse : " + f.adresse.value.trim()
     ];
+    if (localisation) message.push("Localisation : " + localisation);
+    message.push("Paiement : " + f.paiement.value);
     if (f.note.value.trim()) message.push("Note : " + f.note.value.trim());
     garderInfos(f);
     // Le panier est vidé (sa copie permet de le remettre si le message n'a pas été envoyé)
@@ -297,7 +353,15 @@ const Panier = (function () {
     });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") fermer(); });
     const form = document.getElementById("form-commande");
-    if (form) form.addEventListener("submit", commander);
+    if (form) {
+      form.addEventListener("submit", commander);
+      const posBouton = form.querySelector("[data-ma-position]");
+      if (posBouton) posBouton.addEventListener("click", function () { utiliserMaPosition(posBouton); });
+      if (form.localisation) form.localisation.addEventListener("input", function () {
+        verifierLocalisation(form);
+        aideLocalisation(form, "Le livreur te trouvera plus vite.");
+      });
+    }
     majCompteur();
     dessiner();
     preremplir();

@@ -87,6 +87,12 @@ const PAGES_MENU = [
           <label>E-mail (facultatif)<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="ex : awa@gmail.com"></label>
           <label class="case-promos"><input type="checkbox" name="promos">Je veux recevoir les promos et nouveautés de SORETOUL MARKET</label>
           <label>Adresse de livraison<input name="adresse" required autocomplete="street-address" placeholder="Quartier, rue, point de repère"></label>
+          <div class="champ-localisation">
+            <label for="cmd-localisation">Ma localisation (facultatif)</label>
+            <button class="btn btn-contour btn-position" type="button" data-ma-position>${icone("lieu")}Utiliser ma position</button>
+            <input id="cmd-localisation" name="localisation" type="text" inputmode="url" maxlength="600" autocomplete="off" placeholder="ou colle ici ton lien Google Maps">
+            <p class="aide-localisation" data-aide-localisation>Le livreur te trouvera plus vite.</p>
+          </div>
           <label>Zone de livraison<select id="cmd-zone" name="zone" required></select></label>
           <fieldset class="paiements">
             <legend>Paiement</legend>

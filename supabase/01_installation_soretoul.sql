@@ -191,8 +191,14 @@ create index if not exists caisse_le_idx on public.caisse_mouvements (le);
 alter table public.caisse_mouvements add column if not exists categorie text;
 -- Seuil d'alerte de stock propre à chaque produit (5 par défaut)
 alter table public.produits add column if not exists seuil_alerte integer not null default 5;
+-- Lien de carte envoyé par le client depuis le panier (facultatif)
+alter table public.commandes add column if not exists localisation text;
 do $$
 begin
+  if not exists (select 1 from pg_constraint where conname = 'commandes_localisation_ok') then
+    alter table public.commandes add constraint commandes_localisation_ok
+      check (localisation is null or (localisation ~* '^https?://' and char_length(localisation) <= 500));
+  end if;
   if not exists (select 1 from pg_constraint where conname = 'caisse_categorie_ok') then
     alter table public.caisse_mouvements add constraint caisse_categorie_ok
       check (categorie is null or char_length(categorie) <= 60);
@@ -428,6 +434,8 @@ end $$;
 drop function if exists public.creer_commande(text, text, text, text, text, jsonb, text);
 -- (version 3 sans l'accord promos : remplacée aussi)
 drop function if exists public.creer_commande(text, text, text, text, text, jsonb, text, text);
+-- (version 4 sans la localisation : remplacée aussi)
+drop function if exists public.creer_commande(text, text, text, text, text, jsonb, text, text, boolean);
 
 -- Passer une commande (client connecté OU sans compte).
 -- Le navigateur envoie seulement les produits (par slug) et les quantités.
@@ -443,11 +451,13 @@ create or replace function public.creer_commande(
   p_articles      jsonb,
   p_note          text default null,
   p_email         text default null,
-  p_marketing     boolean default false   -- case « Je veux recevoir les promos »
+  p_marketing     boolean default false,  -- case « Je veux recevoir les promos »
+  p_localisation  text default null       -- lien de carte (Google Maps…), facultatif
 )
 returns json language plpgsql security definer set search_path = '' as $$
 declare
   v_tel    text := regexp_replace(coalesce(p_telephone, ''), '[^0-9+]', '', 'g');
+  v_loc    text := nullif(trim(coalesce(p_localisation, '')), '');
   v_zone   public.zones_livraison;
   v_cmd    public.commandes;
   v_res    jsonb;
@@ -470,6 +480,9 @@ begin
   if p_mode_paiement not in ('LIVRAISON', 'WAVE', 'ORANGE_MONEY') then
     raise exception 'Mode de paiement inconnu.';
   end if;
+  if v_loc is not null and (v_loc !~* '^https?://[^[:space:]]+$' or char_length(v_loc) > 500) then
+    raise exception 'Ta localisation doit être un lien de carte (il commence par https://).';
+  end if;
   select * into v_zone from public.zones_livraison where id = p_zone;
   if not found then
     raise exception 'Choisis ta zone de livraison.';
@@ -485,12 +498,13 @@ begin
     raise exception 'Trop de commandes avec ce numéro. Réessaie plus tard ou écris-nous sur WhatsApp.';
   end if;
 
-  insert into public.commandes (user_id, nom_client, telephone, adresse, zone, email, mode_paiement, note, accepte_marketing)
+  insert into public.commandes (user_id, nom_client, telephone, adresse, localisation, zone, email, mode_paiement, note, accepte_marketing)
   values (
     auth.uid(),
     trim(p_nom),
     v_tel,
     trim(p_adresse),
+    v_loc,
     v_zone.nom,
     -- e-mail tapé dans le panier, sinon celui du compte du client connecté
     coalesce(nullif(lower(trim(coalesce(p_email, ''))), ''),
@@ -783,7 +797,7 @@ revoke execute on function public.maj_updated_at()                      from pub
 revoke execute on function public.creer_profil_nouvel_utilisateur()     from public, anon, authenticated;
 revoke execute on function public.synchroniser_email_profil()           from public, anon, authenticated;
 -- Fonctions utilisables depuis le site (chacune vérifie elle-même les droits)
-grant execute on function public.creer_commande(text, text, text, text, text, jsonb, text, text, boolean) to anon, authenticated;
+grant execute on function public.creer_commande(text, text, text, text, text, jsonb, text, text, boolean, text) to anon, authenticated;
 grant execute on function public.stock_disponible(bigint)  to anon, authenticated;
 grant execute on function public.is_admin()                to anon, authenticated;
 grant execute on function public.valider_commande(uuid, integer) to authenticated;
@@ -1284,7 +1298,7 @@ begin
           from public.produits p) x), '[]'::json),
     'commandes', coalesce((select json_agg(x order by x.created_at) from (
         select c.id, c.numero, c.created_at, c.validee_le, c.statut, c.canal, c.nom_client, c.telephone,
-               c.adresse, c.zone, c.mode_paiement, c.sous_total, c.reduction, c.frais_livraison, c.total, c.note,
+               c.adresse, c.localisation, c.zone, c.mode_paiement, c.sous_total, c.reduction, c.frais_livraison, c.total, c.note,
                (select coalesce(json_agg(json_build_object(
                          'produit_id', l.produit_id, 'nom_produit', l.nom_produit, 'quantite', l.quantite,
                          'prix_unitaire', l.prix_unitaire, 'sous_total', l.sous_total,

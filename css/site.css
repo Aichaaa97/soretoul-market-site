@@ -375,6 +375,13 @@ p { margin: 0 0 1em; }
 .totaux .total { border-top: 1px solid var(--gris-bordure); margin-top: 6px; padding-top: 10px; font-size: 1.1rem; }
 .totaux .total dt { color: var(--texte); font-weight: 700; }
 .totaux .total dd { color: var(--bleu); font-weight: 800; }
+.champ-localisation { margin-bottom: 10px; }
+.champ-localisation > label { margin-bottom: 6px; }
+.btn-position { width: 100%; min-height: 46px; padding: 8px 16px; font-size: .92rem; }
+.btn-position .icone { color: var(--cyan); }
+.champ-localisation input { margin-top: 8px !important; }
+.aide-localisation { font-size: .78rem; color: var(--gris-texte); margin: 4px 2px 0; }
+.aide-localisation.ok { color: var(--bleu); font-weight: 600; }
 .aide-commande { text-align: center; font-size: .78rem; color: var(--gris-texte); margin-top: 8px; }
 
 /* Message « ajouté au panier » */
@@ -868,6 +875,9 @@ p { margin: 0 0 1em; }
 .commande-client .icone { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--gris-texte); }
 .commande-note { color: #8A5A00; font-style: italic; }
 .commande-client { margin-bottom: 10px; }
+.lien-carte { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px; border: 1.5px solid var(--cyan); border-radius: 999px; color: var(--bleu); font-weight: 600; text-decoration: none; }
+.lien-carte:hover { background: #E6F7FD; }
+.commande-client .lien-carte .icone { margin-top: 0; color: var(--cyan); }
 .etiquette-compte { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--bleu-pack); color: var(--bleu); font-size: .7rem; font-weight: 600; }
 .commande-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .commande-actions .btn { min-height: 40px; padding: 6px 14px; font-size: .84rem; }

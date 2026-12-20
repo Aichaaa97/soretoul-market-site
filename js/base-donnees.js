@@ -104,13 +104,16 @@ const Base = (function () {
        err.metier = true → message à montrer au client (ex. stock insuffisant)
        sinon            → la base ne répond pas : on continue sur WhatsApp */
   function passerCommande(c) {
+    const corpsEnvoye = {
+      p_nom: c.nom, p_telephone: c.telephone, p_adresse: c.adresse, p_zone: c.zone,
+      p_mode_paiement: c.paiement, p_articles: c.articles, p_note: c.note || null, p_email: c.email || null, p_marketing: !!c.promos
+    };
+    // Envoyée seulement si le client a mis un lien de carte
+    if (c.localisation) corpsEnvoye.p_localisation = c.localisation;
     return fetch(SUPABASE_URL + "/rest/v1/rpc/creer_commande", {
       method: "POST",
       headers: entetes(jetonClient()),
-      body: JSON.stringify({
-        p_nom: c.nom, p_telephone: c.telephone, p_adresse: c.adresse, p_zone: c.zone,
-        p_mode_paiement: c.paiement, p_articles: c.articles, p_note: c.note || null, p_email: c.email || null, p_marketing: !!c.promos
-      })
+      body: JSON.stringify(corpsEnvoye)
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (corps) {
         if (r.ok) return corps;
