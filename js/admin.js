@@ -509,6 +509,15 @@
       ZONES_LIVRAISON.map(function (z) {
         return '<option value="' + echapper(z.id) + '"' + (zoneActuelle && zoneActuelle.id === z.id ? " selected" : "") + ">" + echapper(z.nom) + "</option>";
       }).join("");
+    // Dates : commande (ou vente ajoutée) ; livraison seulement pour une commande du site déjà livrée
+    const avecLivraison = c.statut === "VALIDEE" && !manuel;
+    $("[data-modif-libelle-date]").textContent = manuel ? "Date de la vente" : "Date de la commande";
+    formModif.date.value = jour(c.created_at);
+    formModif.date.max = aujourdhui();
+    $("[data-modif-champ-livraison]").hidden = !avecLivraison;
+    formModif.date_livraison.required = avecLivraison;
+    formModif.date_livraison.value = avecLivraison ? jour(c.validee_le || c.created_at) : "";
+    formModif.date_livraison.max = aujourdhui();
     formModif.nom.value = c.nom_client || "";
     formModif.telephone.value = c.telephone || "";
     formModif.adresse.value = c.adresse || "";
@@ -579,6 +588,13 @@
       Object.keys(apres).forEach(function (id) { produitParId(Number(id)).stock_restant -= apres[id]; });
     }
     const st = somme(lignes, function (l) { return l.prix_unitaire * l.quantite; });
+    // Dates : jour inchangé = heure gardée ; jour changé = maintenant (aujourd'hui) ou midi
+    if (v.date && v.date !== jour(c.created_at)) c.created_at = momentDe(v.date);
+    if (c.statut === "VALIDEE") {
+      if (c.canal === "MANUEL") c.validee_le = c.created_at;
+      else if (v.dateLivraison && v.dateLivraison !== jour(c.validee_le || "")) c.validee_le = momentDe(v.dateLivraison);
+    }
+    donnees.commandes.sort(function (a, b) { return Date.parse(b.created_at) - Date.parse(a.created_at); });
     Object.assign(c, { commande_lignes: lignes, nom_client: v.nom, telephone: v.telephone || null, adresse: v.adresse || null,
       zone: v.zone ? v.zone.nom : null, mode_paiement: v.paiement, note: v.note || null, reduction: v.reduction,
       sous_total: st, frais_livraison: v.frais, total: st + (v.frais || 0) });
@@ -600,6 +616,10 @@
     if (!v.articles.length) { Panier.notifier("Choisis au moins un article."); return; }
     if (v.nom.length < 2) { Panier.notifier("Écris le nom du client (2 lettres minimum)."); return; }
     if (isNaN(v.reduction) || v.reduction < 0 || v.reduction > v.sousTotal) { Panier.notifier("La réduction doit être entre 0 et " + formaterPrix(v.sousTotal) + "."); return; }
+    v.date = formModif.date.value;
+    v.dateLivraison = $("[data-modif-champ-livraison]").hidden ? "" : formModif.date_livraison.value;
+    if (v.date > aujourdhui() || v.dateLivraison > aujourdhui()) { Panier.notifier("La date ne peut pas être dans le futur."); return; }
+    if (v.dateLivraison && v.dateLivraison < v.date) { Panier.notifier("La date de livraison ne peut pas être avant la date de la commande."); return; }
     const bouton = formModif.querySelector('[type="submit"]');
     if (apercu) {
       try { modifierExemple(c, v); } catch (err) { Panier.notifier(err.message); return; }
@@ -613,7 +633,8 @@
     const r = await sb.rpc("modifier_commande", {
       p_commande_id: c.id, p_articles: v.articles, p_nom: v.nom, p_telephone: v.telephone || null,
       p_adresse: v.adresse || null, p_zone: v.zone ? v.zone.id : null, p_mode_paiement: v.paiement,
-      p_reduction: v.reduction, p_note: v.note || null
+      p_reduction: v.reduction, p_note: v.note || null,
+      p_date: v.date || null, p_date_livraison: v.dateLivraison || null
     });
     bouton.disabled = false;
     if (r.error) { erreur(r.error); return; }   // la fenêtre reste ouverte : rien n'est perdu

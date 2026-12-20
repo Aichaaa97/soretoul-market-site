@@ -1028,20 +1028,33 @@ on conflict (id) do nothing;
 --  p_articles : [{"slug": "hydropulseur", "quantite": 1}, ...]
 --  p_zone     : identifiant de la zone (ex. 'rufisque') ; vide possible
 --               seulement pour une vente ajoutée à la main (pas de livraison)
+--  p_date           : jour de la commande (vide = on ne change pas)
+--  p_date_livraison : jour de livraison d'une commande du site déjà livrée
+--                     (c'est ce jour-là que la vente compte dans le tableau de bord).
+--                     Vente ajoutée à la main : la livraison suit p_date.
+--  Jour inchangé = l'heure d'origine est gardée. Jour changé : aujourd'hui = maintenant,
+--  autre jour = midi ce jour-là (comme « Ajouter une vente »).
 -- =====================================================================
+-- Ancienne version (sans les dates) remplacée par celle du dessous
+drop function if exists public.modifier_commande(uuid, jsonb, text, text, text, text, text, integer, text);
 create or replace function public.modifier_commande(
-  p_commande_id   uuid,
-  p_articles      jsonb,
-  p_nom           text,
-  p_telephone     text,
-  p_adresse       text,
-  p_zone          text,
-  p_mode_paiement text,
-  p_reduction     integer default 0,
-  p_note          text    default null
+  p_commande_id    uuid,
+  p_articles       jsonb,
+  p_nom            text,
+  p_telephone      text,
+  p_adresse        text,
+  p_zone           text,
+  p_mode_paiement  text,
+  p_reduction      integer default 0,
+  p_note           text    default null,
+  p_date           date    default null,
+  p_date_livraison date    default null
 )
 returns json language plpgsql security definer set search_path = '' as $$
 declare
+  v_auj     date := (now() at time zone 'Africa/Dakar')::date;
+  v_quand   timestamptz;
+  v_livree  timestamptz;
   v_cmd     public.commandes;
   v_nom     text := trim(coalesce(p_nom, ''));
   v_tel     text := nullif(regexp_replace(coalesce(p_telephone, ''), '[^0-9+]', '', 'g'), '');
@@ -1099,6 +1112,32 @@ begin
     raise exception 'Choisis la zone de livraison.';
   else
     v_frais := 0;                     -- vente ajoutée à la main, sans livraison
+  end if;
+
+  -- Dates
+  v_quand  := v_cmd.created_at;
+  v_livree := v_cmd.validee_le;
+  if p_date is not null then
+    if p_date > v_auj then raise exception 'La date de la commande ne peut pas être dans le futur.'; end if;
+    if p_date < v_auj - 3650 then raise exception 'Vérifie la date de la commande.'; end if;
+    if p_date <> (v_cmd.created_at at time zone 'Africa/Dakar')::date then
+      v_quand := case when p_date = v_auj then now()
+                      else (p_date + time '12:00') at time zone 'Africa/Dakar' end;
+    end if;
+  end if;
+  if v_cmd.statut = 'VALIDEE' then
+    if v_cmd.canal = 'MANUEL' then
+      v_livree := v_quand;            -- vente ajoutée à la main : livrée le jour de la vente
+    elsif p_date_livraison is not null then
+      if p_date_livraison > v_auj then raise exception 'La date de livraison ne peut pas être dans le futur.'; end if;
+      if v_livree is null or p_date_livraison <> (v_livree at time zone 'Africa/Dakar')::date then
+        v_livree := case when p_date_livraison = v_auj then now()
+                         else (p_date_livraison + time '12:00') at time zone 'Africa/Dakar' end;
+      end if;
+    end if;
+    if (v_livree at time zone 'Africa/Dakar')::date < (v_quand at time zone 'Africa/Dakar')::date then
+      raise exception 'La date de livraison ne peut pas être avant la date de la commande.';
+    end if;
   end if;
 
   -- On garde les anciens prix de chaque produit (pour les remettre plus bas)
@@ -1165,7 +1204,9 @@ begin
          reduction       = v_red,
          sous_total      = v_st,
          frais_livraison = v_frais,
-         total           = v_st + coalesce(v_frais, 0)
+         total           = v_st + coalesce(v_frais, 0),
+         created_at      = v_quand,
+         validee_le      = v_livree
    where id = p_commande_id;
 
   return json_build_object(
@@ -1174,5 +1215,5 @@ begin
     'total', v_st + coalesce(v_frais, 0));
 end $$;
 
-revoke execute on function public.modifier_commande(uuid, jsonb, text, text, text, text, text, integer, text) from public, anon;
-grant  execute on function public.modifier_commande(uuid, jsonb, text, text, text, text, text, integer, text) to authenticated;
+revoke execute on function public.modifier_commande(uuid, jsonb, text, text, text, text, text, integer, text, date, date) from public, anon;
+grant  execute on function public.modifier_commande(uuid, jsonb, text, text, text, text, text, integer, text, date, date) to authenticated;

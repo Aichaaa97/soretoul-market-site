@@ -230,6 +230,8 @@
     <button class="btn btn-contour btn-ajout-ligne" type="button" data-modif-ligne>+ Ajouter un article</button>
     <h3 class="modif-sous-titre">Client et livraison</h3>
     <div class="form-admin">
+      <label><span data-modif-libelle-date>Date de la commande</span><input name="date" type="date" required></label>
+      <label data-modif-champ-livraison hidden>Date de livraison<input name="date_livraison" type="date"></label>
       <label>Nom du client<input name="nom" maxlength="100" autocomplete="off" required></label>
       <label>Téléphone<input name="telephone" type="tel" inputmode="tel" autocomplete="off" placeholder="ex : 77 123 45 67"></label>
       <label class="form-admin-large">Adresse<input name="adresse" maxlength="300" autocomplete="off" placeholder="Quartier, rue, point de repère"></label>
