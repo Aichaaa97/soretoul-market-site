@@ -106,26 +106,47 @@
     "</article>";
   }
 
+  /* ---------- Les trois boîtes : À prendre / En route / Livrées ---------- */
+  let onglet = null; // choisi au premier affichage
+  function montrerOnglet(nom) {
+    onglet = nom;
+    document.querySelectorAll("[data-onglet]").forEach(function (b) {
+      const actif = b.dataset.onglet === nom;
+      b.classList.toggle("actif", actif);
+      b.setAttribute("aria-selected", actif ? "true" : "false");
+    });
+    document.querySelectorAll("[data-panneau]").forEach(function (p) { p.hidden = p.dataset.panneau !== nom; });
+  }
+  // Les plus récentes en haut
+  function recentesDabord(date) {
+    return function (a, b) { return new Date(date(b)) - new Date(date(a)); };
+  }
+
   function dessiner() {
-    const miennes = donnees.commandes.filter(function (c) { return c.statut === "EN_ATTENTE" && c.a_moi; });
-    const dispo = donnees.commandes.filter(function (c) { return c.statut === "EN_ATTENTE" && !c.a_moi; });
-    const livrees = donnees.commandes.filter(function (c) { return c.statut === "VALIDEE"; });
+    const miennes = donnees.commandes.filter(function (c) { return c.statut === "EN_ATTENTE" && c.a_moi; })
+      .sort(recentesDabord(function (c) { return c.confiee_le || c.created_at; }));
+    const dispo = donnees.commandes.filter(function (c) { return c.statut === "EN_ATTENTE" && !c.a_moi; })
+      .sort(recentesDabord(function (c) { return c.created_at; }));
+    const livrees = donnees.commandes.filter(function (c) { return c.statut === "VALIDEE"; })
+      .sort(recentesDabord(function (c) { return c.validee_le || c.created_at; }));
     $("[data-bonjour]").textContent = "Bonjour" + (donnees.nom ? " " + donnees.nom.split(" ")[0] : "") + " 👋";
     $("[data-resume]").textContent = (miennes.length ? miennes.length + (miennes.length > 1 ? " livraisons à faire" : " livraison à faire") : "Aucune livraison prise") +
       " · " + (dispo.length ? dispo.length + (dispo.length > 1 ? " commandes disponibles" : " commande disponible") : "rien de disponible");
-    $("[data-nb-miennes]").textContent = miennes.length ? "(" + miennes.length + ")" : "";
+    $("[data-nb-miennes]").textContent = miennes.length;
     $("[data-miennes]").innerHTML = miennes.length ? miennes.map(carte).join("")
-      : '<p class="admin-vide">Tu n\'as pas encore pris de commande. Choisis-en une plus bas.</p>';
-    $("[data-nb-dispo]").textContent = dispo.length ? "(" + dispo.length + ")" : "";
+      : '<p class="admin-vide">Aucune livraison en cours. Va dans « À prendre » et touche « Je suis en route » quand tu pars.</p>';
+    $("[data-nb-dispo]").textContent = dispo.length;
     $("[data-dispo]").innerHTML = dispo.length ? dispo.map(carte).join("")
       : '<p class="admin-vide">Aucune commande disponible pour le moment. La liste se met à jour toute seule chaque minute.</p>';
-    $("[data-nb-livrees]").textContent = livrees.length ? "(" + livrees.length + ")" : "";
+    $("[data-nb-livrees]").textContent = livrees.length;
     $("[data-livrees]").innerHTML = livrees.length ? livrees.map(carte).join("") : '<p class="admin-vide">Pas encore de livraison aujourd\'hui.</p>';
     // Argent reçu en main propre aujourd'hui (paiement à la livraison) : à remettre à SORETOUL
     const especes = livrees.filter(function (c) { return c.mode_paiement === "LIVRAISON"; });
     const encaisse = $("[data-encaisse]");
     encaisse.hidden = !especes.length;
     encaisse.innerHTML = especes.length ? "Argent encaissé à la livraison aujourd'hui : <b>" + formaterPrix(especes.reduce(function (t, c) { return t + aEncaisser(c); }, 0)) + "</b>" : "";
+    // Premier affichage : « En route » s'il a déjà des livraisons, sinon « À prendre »
+    montrerOnglet(onglet || (miennes.length ? "miennes" : "dispo"));
     document.title = (miennes.length + dispo.length ? "(" + (miennes.length + dispo.length) + ") " : "") + "Livreur · SORETOUL MARKET";
   }
 
@@ -136,7 +157,7 @@
     if (apercu) {
       c.a_moi = !relacher;
       c.confiee_le = relacher ? null : new Date().toISOString();
-      if (relacher) c.en_route_le = null;
+      if (relacher) c.en_route_le = null; else onglet = "miennes";
       if (!relacher) { c.nom_client = c.nom_complet || c.nom_client; c.telephone = c.tel_exemple || null; c.localisation = c.loc_exemple || null; }
       else { c.nom_complet = c.nom_client; c.tel_exemple = c.telephone; c.loc_exemple = c.localisation; c.nom_client = (c.nom_client || "").split(" ")[0]; c.telephone = null; c.localisation = null; }
       dessiner();
@@ -145,6 +166,7 @@
     }
     const r = await sb.rpc(relacher ? "relacher_commande" : "prendre_commande", { p_commande_id: id });
     if (r.error) { erreur(r.error); charger(); return; }
+    if (!relacher) onglet = "miennes";
     Panier.notifier(c.numero + (relacher ? " remise dans les commandes disponibles" : " : c'est parti ✓ La cliente voit « En cours de livraison »"));
     await charger();
   }
@@ -191,6 +213,8 @@
       setTimeout(function () { if (re.isConnected && !re.disabled) { delete re.dataset.confirme; re.textContent = "Je ne peux pas la livrer"; } }, 5000);
       return;
     }
+    const og = e.target.closest("[data-onglet]");
+    if (og) { montrerOnglet(og.dataset.onglet); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
     if (e.target.closest("[data-actualiser]")) { charger(); Panier.notifier("Liste à jour"); }
     if (e.target.closest("[data-reessayer]")) entrer(true);
   });

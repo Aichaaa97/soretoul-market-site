@@ -60,16 +60,30 @@
       </div>
       <button class="btn btn-contour" type="button" data-actualiser>Actualiser</button>
     </div>
-    <h2 class="livreur-intertitre">Mes livraisons <b data-nb-miennes></b></h2>
-    <div data-miennes></div>
+    <!-- Trois boîtes : touche une boîte pour voir ses commandes (les plus récentes en haut) -->
+    <div class="livreur-onglets" role="tablist" aria-label="Mes commandes">
+      <button type="button" role="tab" data-onglet="dispo"><b data-nb-dispo>0</b><span>À prendre</span></button>
+      <button type="button" role="tab" data-onglet="miennes"><b data-nb-miennes>0</b><span>En route</span></button>
+      <button type="button" role="tab" data-onglet="livrees"><b data-nb-livrees>0</b><span>Livrées aujourd'hui</span></button>
+    </div>
 
-    <h2 class="livreur-intertitre">Commandes disponibles <b data-nb-dispo></b></h2>
-    <p class="admin-aide">Quand tu pars livrer, touche « Je suis en route » : la commande devient à toi, disparaît de la liste des autres livreurs, et la cliente voit « En cours de livraison » sur le site, avec ton prénom et ton numéro (ceux de « Mon compte ») pour pouvoir t'appeler.</p>
-    <div data-dispo></div>
+    <div class="livreur-panneau" role="tabpanel" data-panneau="dispo">
+      <h2 class="livreur-intertitre">À prendre</h2>
+      <p class="admin-aide">Quand tu pars livrer, touche « Je suis en route » : la commande passe dans <b>En route</b>, disparaît de la liste des autres livreurs, et la cliente voit « En cours de livraison » sur le site, avec ton prénom et ton numéro (ceux de « Mon compte ») pour pouvoir t'appeler.</p>
+      <div data-dispo></div>
+    </div>
 
-    <h2 class="livreur-intertitre">Livrées aujourd'hui <b data-nb-livrees></b></h2>
-    <p class="livreur-encaisse" data-encaisse hidden></p>
-    <div data-livrees></div>
+    <div class="livreur-panneau" role="tabpanel" data-panneau="miennes" hidden>
+      <h2 class="livreur-intertitre">En route</h2>
+      <p class="admin-aide">Les commandes que tu livres maintenant. Une fois le colis remis, touche « Livrée ».</p>
+      <div data-miennes></div>
+    </div>
+
+    <div class="livreur-panneau" role="tabpanel" data-panneau="livrees" hidden>
+      <h2 class="livreur-intertitre">Livrées aujourd'hui</h2>
+      <p class="livreur-encaisse" data-encaisse hidden></p>
+      <div data-livrees></div>
+    </div>
   </section>
 </main>
 

@@ -1059,6 +1059,14 @@ p { margin: 0 0 1em; }
 .livreur-tete .btn { flex: none; min-height: 42px; padding: 6px 16px; }
 .livreur-intertitre { margin: 26px 0 10px; font-size: 1.05rem; color: var(--texte); }
 .livreur-intertitre b { color: var(--gris-texte); font-weight: 600; }
+/* Livreur : les trois boîtes (À prendre / En route / Livrées) */
+.livreur-onglets { position: sticky; top: var(--haut-onglets, 64px); z-index: 5; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 6px; padding: 6px 0; background: var(--gris-fond); }
+.livreur-onglets button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 74px; padding: 8px 4px; border: 2px solid var(--gris-bordure); border-radius: 14px; background: var(--blanc); color: var(--gris-texte); font: inherit; cursor: pointer; }
+.livreur-onglets b { font-size: 1.6rem; line-height: 1.1; color: var(--bleu); }
+.livreur-onglets span { font-size: .78rem; font-weight: 600; text-align: center; line-height: 1.2; }
+.livreur-onglets button.actif { border-color: var(--bleu); background: var(--bleu); color: var(--blanc); }
+.livreur-onglets button.actif b { color: var(--blanc); }
+.livreur-panneau .livreur-intertitre { margin-top: 14px; }
 .livreur-encaisse { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--bleu-pack); color: var(--bleu); font-size: .9rem; }
 .livreur-montant { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--gris-clair); }
 .livreur-montant span { font-size: .84rem; font-weight: 600; color: var(--gris-texte); }
