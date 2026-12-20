@@ -88,6 +88,59 @@
     dessiner();
   }
 
+  /* ---------- « Injoignable / Reportée » ---------- */
+  function bandeauSignalement(c, amoi) {
+    const m = MOTIFS_SIGNALEMENT[c.signalement];
+    if (!m) return "";
+    return '<div class="signal-bandeau">' + icone("horloge") +
+      "<p><b>" + echapper(m.court) + "</b> · signalé " + quand(c.signale_le) +
+        (c.signalement_note ? '<span class="signal-note">« ' + echapper(c.signalement_note) + " »</span>" : "") + "</p>" +
+      (amoi ? '<button class="btn-lien" type="button" data-signal-retirer="' + echapper(c.id) + '">Retirer</button>' : "") +
+    "</div>";
+  }
+  function formSignalement(c) {
+    const id = echapper(c.id);
+    return '<form class="signal-form" data-form-signal="' + id + '" hidden novalidate>' +
+      '<fieldset><legend>Pourquoi ?</legend><div class="signal-motifs">' +
+        Object.keys(MOTIFS_SIGNALEMENT).map(function (code) {
+          return '<label><input type="radio" name="motif" value="' + code + '"' + (c.signalement === code ? " checked" : "") + ">" +
+            "<span>" + MOTIFS_SIGNALEMENT[code].court + "</span></label>";
+        }).join("") +
+      "</div></fieldset>" +
+      '<label class="signal-note-champ">Note (facultatif)<input name="note" type="text" maxlength="200" autocomplete="off" placeholder="ex : rappeler après 18h" value="' +
+        echapper(c.signalement_note || "").replace(/"/g, "&quot;") + '"></label>' +
+      '<p class="erreur-form" data-signal-erreur hidden>Choisis un motif.</p>' +
+      '<p class="admin-aide">La commande reste dans « En route » : elle n\'est pas livrée et le stock ne bouge pas. SORETOUL MARKET voit le motif et la note ; la cliente voit seulement le motif.</p>' +
+      '<div class="signal-form-boutons">' +
+        '<button class="btn btn-principal" type="submit">Enregistrer</button>' +
+        '<button class="btn btn-annuler" type="button" data-signal-fermer="' + id + '">Fermer</button>' +
+      "</div></form>";
+  }
+  function ouvrirSignalement(id, ouvrir) {
+    const f = document.querySelector('[data-form-signal="' + CSS.escape(id) + '"]');
+    const b = document.querySelector('[data-signaler="' + CSS.escape(id) + '"]');
+    if (!f) return;
+    f.hidden = !ouvrir;
+    if (b) { b.hidden = ouvrir; b.setAttribute("aria-expanded", ouvrir ? "true" : "false"); }
+    if (ouvrir) f.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  // Un formulaire ouvert n'est pas effacé par la mise à jour automatique
+  function formulaireOuvert() { return !!document.querySelector("[data-form-signal]:not([hidden])"); }
+
+  async function signaler(id, motif, note) {
+    const c = donnees.commandes.find(function (x) { return x.id === id; });
+    if (!c) return;
+    if (!apercu) {
+      const r = await sb.rpc("livreur_signaler", { p_commande_id: id, p_motif: motif, p_note: note || null });
+      if (r.error) { erreur(r.error); charger(); return; }
+      c.signalement = r.data.signalement; c.signalement_note = r.data.signalement_note; c.signale_le = r.data.signale_le;
+    } else {
+      c.signalement = motif; c.signalement_note = motif ? (note || null) : null; c.signale_le = motif ? new Date().toISOString() : null;
+    }
+    dessiner();
+    Panier.notifier(motif ? c.numero + " : « " + MOTIFS_SIGNALEMENT[motif].court + " » enregistré ✓" : c.numero + " : signalement retiré");
+  }
+
   /* ---------- Affichage ---------- */
   function carte(c) {
     const livree = c.statut === "VALIDEE";
@@ -113,6 +166,10 @@
                '<a class="btn btn-contour" href="tel:+' + tel + '">' + icone("telephone") + "Appeler</a>" : "") +
         (carteUrl ? '<a class="btn btn-contour lien-carte-livreur" href="' + echapper(carteUrl).replace(/"/g, "&quot;") + '" target="_blank" rel="noopener noreferrer">' + icone("lieu") + (c.localisation ? "Voir sur la carte" : "Chercher l'adresse") + "</a>" : "") +
         '<button class="btn btn-principal btn-large" type="button" data-livrer="' + echapper(c.id) + '">' + icone("coche") + "Livrée</button>" +
+        // « Injoignable / Reportée » : motif + note, la commande reste chez lui (ni livrée, ni stock)
+        '<button class="btn btn-contour btn-signaler" type="button" data-signaler="' + echapper(c.id) + '" aria-expanded="false">' + icone("horloge") +
+          (c.signalement ? "Changer le motif" : "Injoignable / Reportée") + "</button>" +
+        formSignalement(c) +
         '<button class="btn btn-annuler btn-relacher" type="button" data-relacher="' + echapper(c.id) + '">Je ne peux pas la livrer</button>' +
       "</div>";
     } else if (!livree) {
@@ -123,6 +180,7 @@
     return '<article class="commande commande-admin carte-livraison carte-' + etat[0] + '" data-id="' + echapper(c.id) + '">' +
       '<div class="commande-tete"><b>' + echapper(c.numero) + "</b><span>" + etat[2] + "</span>" +
         '<span class="statut statut-' + etat[0] + '">' + etat[1] + "</span></div>" +
+      (!livree ? bandeauSignalement(c, amoi) : "") +
       '<div class="commande-client">' +
         "<p><b>" + echapper(c.nom_client) + "</b>" + (c.telephone ? " · " + echapper(c.telephone) : "") + "</p>" +
         (c.adresse || c.zone ? "<p>" + icone("lieu") + echapper(c.adresse || "") + (c.zone ? (c.adresse ? " — " : "") + echapper(c.zone) : "") + "</p>" : "") +
@@ -225,6 +283,25 @@
     charger();
   }
 
+  document.addEventListener("submit", function (e) {
+    const f = e.target.closest("[data-form-signal]");
+    if (!f) return;
+    e.preventDefault();
+    const motif = (f.querySelector('input[name="motif"]:checked') || {}).value;
+    const err = f.querySelector("[data-signal-erreur]");
+    err.hidden = !!motif;
+    if (!motif) return;
+    const b = f.querySelector('[type="submit"]');
+    b.disabled = true; b.textContent = "Enregistrement…";
+    signaler(f.dataset.formSignal, motif, f.note.value.trim().slice(0, 200));
+  });
+
+  // Un motif choisi : le message « Choisis un motif » disparaît
+  document.addEventListener("change", function (e) {
+    const f = e.target.name === "motif" && e.target.closest("[data-form-signal]");
+    if (f) f.querySelector("[data-signal-erreur]").hidden = true;
+  });
+
   $("[data-periode-livrees]").addEventListener("change", function () { dessiner(); });
   $("[data-recherche-livrees]").addEventListener("input", function () { dessiner(); });
 
@@ -251,6 +328,18 @@
       re.dataset.confirme = "1";
       re.textContent = "Sûr ? Touche encore (elle repart pour les autres)";
       setTimeout(function () { if (re.isConnected && !re.disabled) { delete re.dataset.confirme; re.textContent = "Je ne peux pas la livrer"; } }, 5000);
+      return;
+    }
+    const si = e.target.closest("[data-signaler]");
+    if (si) { ouvrirSignalement(si.dataset.signaler, true); return; }
+    const sf = e.target.closest("[data-signal-fermer]");
+    if (sf) { ouvrirSignalement(sf.dataset.signalFermer, false); return; }
+    const sr = e.target.closest("[data-signal-retirer]");
+    if (sr) {
+      if (sr.dataset.confirme) { sr.disabled = true; signaler(sr.dataset.signalRetirer, null, null); return; }
+      sr.dataset.confirme = "1";
+      sr.textContent = "Sûr ? Touche encore";
+      setTimeout(function () { if (sr.isConnected && !sr.disabled) { delete sr.dataset.confirme; sr.textContent = "Retirer"; } }, 5000);
       return;
     }
     const og = e.target.closest("[data-onglet]");
@@ -281,10 +370,10 @@
     Notifications.installer({ sb: sb, page: "livreur", zone: $("[data-notifs]"), recharger: charger });
     await charger();
     // Nouvelles commandes confiées : la liste se met à jour toute seule chaque minute
-    minuteur = setInterval(function () { if (!document.hidden) charger(); }, 60000);
+    minuteur = setInterval(function () { if (!document.hidden && !formulaireOuvert()) charger(); }, 60000);
   }
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden && !apercu && !$('[data-vue="livreur"]').hidden) charger();
+    if (!document.hidden && !apercu && !$('[data-vue="livreur"]').hidden && !formulaireOuvert()) charger();
   });
 
   /* ---------- Démarrage ---------- */

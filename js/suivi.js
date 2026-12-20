@@ -48,6 +48,14 @@
     "</div>";
   }
 
+  // « Injoignable / Reportée » : le livreur n'a pas pu livrer (motif + heure)
+  function blocSignalement(c) {
+    const m = typeof MOTIFS_SIGNALEMENT !== "undefined" ? MOTIFS_SIGNALEMENT[c.signalement] : null;
+    if (!m || c.statut !== "EN_ATTENTE") return "";
+    return '<div class="signal-bandeau suivi-signal" role="status">' + icone("horloge") +
+      "<p><b>" + echapper(m.court) + "</b>" + (c.signale_le ? " · " + echapper(quand(c.signale_le)) : "") + "<br>" + echapper(m.cliente) + "</p></div>";
+  }
+
   function dessiner(c, exemple) {
     const annulee = c.statut === "ANNULEE";
     // Étape 2 « En cours de livraison » : dès qu'un livreur a la commande (« Je suis en route »,
@@ -75,7 +83,7 @@
             const etat = i + 1 < etape ? "faite" : i + 1 === etape ? "actuelle" : "a-venir";
             return '<li class="' + etat + '"><span class="suivi-point">' + (i + 1 <= etape ? icone("coche") : "") + "</span>" +
               "<div><b>" + e.titre + "</b>" + (e.detail && i + 1 <= etape ? "<small>" + echapper(e.detail) + "</small>" : "") + "</div></li>";
-          }).join("") + "</ol>" + blocLivreur(c)) +
+          }).join("") + "</ol>" + blocSignalement(c) + blocLivreur(c)) +
       '<ul class="commande-lignes">' + lignes + "</ul>" +
       '<div class="commande-pied"><span>' + (c.zone ? "Livraison : " + echapper(c.zone) : "") + "</span><b>Total " + formaterPrix(c.total) +
         (c.frais_livraison === null ? " + transport" : "") + "</b></div>" +
@@ -89,6 +97,7 @@
     const il = function (h) { return new Date(Date.now() - h * 3600e3).toISOString(); };
     return { numero: numero || "SM-1081", statut: "EN_ATTENTE", created_at: il(5), confiee_le: il(1), validee_le: null,
       zone: "Rufisque", frais_livraison: 1000, total: 17900,
+      signalement: "NE_REPOND_PAS", signale_le: il(0.3),
       livreur: { prenom: "Moussa", telephone: "700000000" }, lignes: [{ nom: "Pack Essentiel", quantite: 1 }] };
   }
 

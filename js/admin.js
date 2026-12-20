@@ -548,6 +548,11 @@
         '<p class="commande-dates">' + (manuel ? "Vente du " + dateCourte(c.created_at) : "Commandée le " + dateComplete(c.created_at)) +
           (c.statut === "VALIDEE" && c.validee_le && !manuel ? "<br>Livrée le " + dateComplete(c.validee_le) : "") +
           (c.statut === "ANNULEE" && c.annulee_le ? "<br>Annulée le " + dateComplete(c.annulee_le) : "") + "</p>" +
+        // « Injoignable / Reportée » signalé par le livreur (motif, heure, note)
+        (MOTIFS_SIGNALEMENT[c.signalement] ? '<div class="signal-bandeau">' + icone("horloge") + "<p><b>" +
+          (c.statut === "EN_ATTENTE" ? "" : "Signalé avant : ") + echapper(MOTIFS_SIGNALEMENT[c.signalement].court) + "</b>" +
+          (c.signale_le ? " · le " + dateComplete(c.signale_le) : "") + (c.livreur_id ? " · " + echapper(nomLivreur(c.livreur_id)) : "") +
+          (c.signalement_note ? '<span class="signal-note">« ' + echapper(c.signalement_note) + " »</span>" : "") + "</p></div>" : "") +
         '<div class="commande-client">' +
           "<p><b>" + echapper(c.nom_client) + "</b>" + (c.telephone ? " · " + echapper(c.telephone) : "") + "</p>" +
           (c.adresse ? "<p>" + icone("lieu") + echapper(c.adresse) + (c.zone ? " — " + echapper(c.zone) : "") + "</p>" : "") +
@@ -1624,6 +1629,8 @@
         statut: i < 3 ? "EN_ATTENTE" : (i % 9 === 4 ? "ANNULEE" : "VALIDEE"), nom_client: g[0], telephone: g[1],
         adresse: g[3], zone: g[2], email: i % 4 === 0 ? g[0].split(" ")[1].toLowerCase() + "@exemple.sn" : null, accepte_marketing: i % 8 === 0,
         mode_paiement: i % 3 === 0 ? "WAVE" : "LIVRAISON", user_id: i % 4 === 0 ? "u" : null,
+        signalement: i === 1 ? "REPORTEE" : null, signale_le: i === 1 ? new Date(Date.now() - 2 * 3600e3).toISOString() : null,
+        signalement_note: i === 1 ? "Exemple : la cliente préfère demain matin" : null,
         note: i === 1 ? "Livrer après 18h" : null, localisation: i === 0 ? "https://maps.google.com/?q=14.716700,-17.273000" : null, livreur_id: i === 1 || i === 5 ? "l1" : null, sous_total: st, frais_livraison: frais, total: st + (frais || 0), reduction: i % 7 === 5 ? 500 : 0,
         commande_lignes: [{ nom_produit: p.nom, quantite: pa[1], prix_unitaire: p.prix, produit_id: p.id, type_vente: p.type_vente,
           commission_unitaire: p.commission_unitaire, cout_unitaire: null }]

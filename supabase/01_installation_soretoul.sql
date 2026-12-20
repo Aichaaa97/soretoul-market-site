@@ -198,6 +198,11 @@ alter table public.commandes add column if not exists livreur_id uuid references
 alter table public.commandes add column if not exists confiee_le timestamptz;
 -- « Je suis en route » (livreur) ou « En route / Colis envoyé » (admin) : la cliente le voit dans son suivi
 alter table public.commandes add column if not exists en_route_le timestamptz;
+-- « Injoignable / Reportée » (livreur) : motif, petite note et heure. La commande reste
+-- « En attente » : elle n'est pas comptée comme livrée et le stock ne bouge pas.
+alter table public.commandes add column if not exists signalement      text;
+alter table public.commandes add column if not exists signalement_note text;
+alter table public.commandes add column if not exists signale_le       timestamptz;
 create index if not exists commandes_livreur_idx on public.commandes (livreur_id) where livreur_id is not null;
 do $$
 declare v_nom text;
@@ -213,6 +218,11 @@ begin
                   and contype = 'c' and pg_get_constraintdef(oid) ilike '%livreur%') then
     alter table public.profiles add constraint profiles_role_check
       check (role in ('client', 'admin', 'livreur'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'commandes_signalement_ok') then
+    alter table public.commandes add constraint commandes_signalement_ok check (
+      (signalement is null or signalement in ('NE_REPOND_PAS', 'REPORTEE', 'CLIENT_ABSENT', 'ADRESSE_INTROUVABLE'))
+      and (signalement_note is null or char_length(signalement_note) <= 200));
   end if;
   if not exists (select 1 from pg_constraint where conname = 'commandes_localisation_ok') then
     alter table public.commandes add constraint commandes_localisation_ok
@@ -1438,6 +1448,7 @@ begin
     'nom', (select nullif(nom, '') from public.profiles where id = v_moi),
     'commandes', coalesce((select json_agg(x order by x.statut, x.a_moi desc, x.created_at) from (
         select c.id, c.numero, c.statut, c.created_at, c.confiee_le, c.en_route_le, c.validee_le,
+               c.signalement, c.signale_le, case when c.livreur_id = v_moi then c.signalement_note end as signalement_note,
                coalesce(c.livreur_id = v_moi, false) as a_moi,
                -- Pas encore prise : prénom seulement, ni téléphone ni localisation
                case when c.livreur_id = v_moi then c.nom_client else split_part(trim(c.nom_client), ' ', 1) end as nom_client,
@@ -1532,6 +1543,43 @@ end $$;
 
 revoke execute on function public.marquer_en_route(uuid, boolean)    from public, anon;
 grant  execute on function public.marquer_en_route(uuid, boolean)    to authenticated;
+
+-- LIVREUR : « Injoignable / Reportée » sur SA commande en route (motif + note courte).
+-- p_motif = null : il retire le signalement (erreur, ou la cliente a rappelé).
+-- La commande reste « En attente » et chez lui : pas livrée, stock inchangé.
+create or replace function public.livreur_signaler(p_commande_id uuid, p_motif text, p_note text default null)
+returns json language plpgsql security definer set search_path = '' as $$
+declare
+  v_c    public.commandes;
+  v_note text := nullif(trim(coalesce(p_note, '')), '');
+begin
+  if not public.is_livreur() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  select * into v_c from public.commandes where id = p_commande_id for update;
+  if not found or v_c.livreur_id is distinct from (select auth.uid()) then
+    raise exception 'Touche d''abord « Je suis en route » : cette commande n''est pas encore à toi.';
+  end if;
+  if v_c.statut <> 'EN_ATTENTE' then
+    raise exception 'Cette commande n''est plus en attente.';
+  end if;
+  if p_motif is not null and p_motif not in ('NE_REPOND_PAS', 'REPORTEE', 'CLIENT_ABSENT', 'ADRESSE_INTROUVABLE') then
+    raise exception 'Choisis un motif.';
+  end if;
+  if char_length(v_note) > 200 then
+    raise exception 'La note doit faire 200 caractères au plus.';
+  end if;
+  update public.commandes
+     set signalement      = p_motif,
+         signalement_note = case when p_motif is null then null else v_note end,
+         signale_le       = case when p_motif is null then null else now() end
+   where id = p_commande_id
+   returning * into v_c;
+  return json_build_object('signalement', v_c.signalement, 'signalement_note', v_c.signalement_note, 'signale_le', v_c.signale_le);
+end $$;
+
+revoke execute on function public.livreur_signaler(uuid, text, text) from public, anon;
+grant  execute on function public.livreur_signaler(uuid, text, text) to authenticated;
 revoke execute on function public.is_livreur()                      from public, anon;
 revoke execute on function public.nommer_livreur(text)              from public, anon;
 revoke execute on function public.retirer_livreur(uuid)             from public, anon;
@@ -1851,6 +1899,9 @@ begin
     'zone', v_c.zone, 'frais_livraison', v_c.frais_livraison, 'total', v_c.total,
     'avis_jeton', case when v_c.statut = 'VALIDEE' then v_c.avis_jeton end,
     'avis_donne', exists (select 1 from public.avis a where a.commande_id = v_c.id),
+    -- « Injoignable / Reportée » : le motif et l'heure (pas la note du livreur)
+    'signalement', case when v_c.statut = 'EN_ATTENTE' and v_c.livreur_id is not null then v_c.signalement end,
+    'signale_le',  case when v_c.statut = 'EN_ATTENTE' and v_c.livreur_id is not null then v_c.signale_le end,
     -- Pendant la livraison seulement : prénom et téléphone du livreur (pour l'appeler)
     'livreur', case when v_c.statut = 'EN_ATTENTE' and v_c.livreur_id is not null then
       (select json_build_object('prenom', nullif(split_part(trim(coalesce(p.nom, '')), ' ', 1), ''), 'telephone', p.telephone)

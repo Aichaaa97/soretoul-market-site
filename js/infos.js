@@ -81,7 +81,17 @@ const ICONES = {
   etoile: '<path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>',
   photo: '<circle cx="12" cy="12" r="3.2"/><path d="M9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/>',
   coche: '<path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>',
-  cloche: '<path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>'
+  cloche: '<path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>',
+  partage: '<path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11A2.99 2.99 0 0 0 21 5a3 3 0 0 0-6 0c0 .24.04.47.09.7L8.04 9.81A2.99 2.99 0 0 0 3 12a3 3 0 0 0 5.04 2.19l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/>'
+};
+
+/* « Injoignable / Reportée » : motifs que le livreur peut choisir
+   (mêmes codes que dans la base). « cliente » = phrase montrée dans le suivi. */
+const MOTIFS_SIGNALEMENT = {
+  NE_REPOND_PAS: { court: "Ne répond pas", cliente: "Le livreur a essayé de vous appeler, sans réponse. Appelez-le ou répondez à son prochain appel." },
+  REPORTEE: { court: "Reportée", cliente: "Votre livraison est reportée. Le livreur vous recontacte pour convenir d'un nouveau moment." },
+  CLIENT_ABSENT: { court: "Client absent", cliente: "Le livreur est passé, mais personne n'était là pour recevoir le colis. Appelez-le pour convenir d'une autre heure." },
+  ADRESSE_INTROUVABLE: { court: "Adresse introuvable", cliente: "Le livreur ne trouve pas votre adresse. Appelez-le, ou envoyez-lui votre position sur WhatsApp." }
 };
 
 /* Mémoire du navigateur sans risque : si elle est bloquée (navigation

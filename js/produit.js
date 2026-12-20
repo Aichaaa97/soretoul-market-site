@@ -40,6 +40,12 @@
     '<a href="boutique' + (categorie ? "?cat=" + categorie.id : "") + '">' + echapper(categorie ? categorie.nom : "Boutique") + "</a>" +
     '<span aria-hidden="true">›</span><span aria-current="page">' + echapper(p.nom) + "</span>";
 
+  // Message pré-rempli : nom, prix et lien direct vers cette fiche
+  function lienPartage() {
+    const lien = new URL("produit?p=" + encodeURIComponent(p.slug), location.href).href;
+    return "https://wa.me/?text=" + encodeURIComponent("Regarde ce produit sur SORETOUL MARKET : " + p.nom + " — " + formaterPrix(p.prix) + "\n" + lien);
+  }
+
   zoneFiche.innerHTML =
     /* ----- Galerie ----- */
     '<div class="galerie' + (estPack ? " teinte-" + p.teinte : "") + '">' +
@@ -76,6 +82,8 @@
 
       '<div class="fiche-achat" data-achat>' + boutonsAchat(p, rupture) + "</div>" +
       (!p.partenaire && p.stock !== null && p.stock > 0 && p.stock <= 5 ? '<p class="fiche-stock">Plus que ' + p.stock + " en stock</p>" : "") +
+      // « Partager » : WhatsApp s'ouvre SANS numéro, la cliente choisit elle-même le contact
+      '<a class="btn-partager" data-partager href="' + echapper(lienPartage()).replace(/"/g, "&quot;") + '" target="_blank" rel="noopener">' + icone("partage") + "Partager</a>" +
       '<a class="lien-guide" href="' + guide + '">' + icone("lecture") + "Voir comment l'utiliser</a>" +
 
       /* Livraison, paiement, garantie */
@@ -139,6 +147,7 @@
     const note = zoneFiche.querySelector(".fiche-stock");
     if (note) note.textContent = !p.partenaire && p.stock > 0 && p.stock <= 5 ? "Plus que " + p.stock + " en stock" : "";
     barre.querySelector(".barre-achat-prix b").textContent = formaterPrix(p.prix);
+    zoneFiche.querySelector("[data-partager]").href = lienPartage();
     barre.querySelector("[data-barre-bouton]").innerHTML = boutonBarre(r);
   });
 
