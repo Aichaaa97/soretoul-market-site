@@ -84,6 +84,7 @@
             return '<li class="' + etat + '"><span class="suivi-point">' + (i + 1 <= etape ? icone("coche") : "") + "</span>" +
               "<div><b>" + e.titre + "</b>" + (e.detail && i + 1 <= etape ? "<small>" + echapper(e.detail) + "</small>" : "") + "</div></li>";
           }).join("") + "</ol>" + blocSignalement(c) + blocLivreur(c)) +
+      (c.statut === "EN_ATTENTE" ? '<div class="suivi-notifs" data-suivi-notifs hidden></div>' : "") +
       '<ul class="commande-lignes">' + lignes + "</ul>" +
       '<div class="commande-pied"><span>' + (c.zone ? "Livraison : " + echapper(c.zone) : "") + "</span><b>Total " + formaterPrix(c.total) +
         (c.frais_livraison === null ? " + transport" : "") + "</b></div>" +
@@ -91,6 +92,68 @@
         ? '<a class="btn btn-principal" href="avis?j=' + encodeURIComponent(c.avis_jeton) + '">' + icone("etoile") + "Donner mon avis</a>" : "") +
       '<a class="btn btn-whatsapp" href="' + echapper(aide) + '" target="_blank" rel="noopener">' + icone("whatsapp") + "Une question sur ma commande</a>";
     zone.hidden = false;
+    carteNotifs(c.numero, exemple);
+  }
+
+  /* ---------- « Recevoir les nouvelles de ma commande » (notifications) ---------- */
+  async function carteNotifs(numero, exemple) {
+    const el = zone.querySelector("[data-suivi-notifs]");
+    if (!el || typeof NotifsClient === "undefined") return;
+    const etat = NotifsClient.etat();
+    const cloche = icone("cloche");
+    const bouton = '<button class="btn btn-principal" type="button" data-notifs-client>' + cloche + "Recevoir les nouvelles de ma commande</button>";
+    let html = "";
+    if (etat === "impossible") return;
+    if (etat === "iphone") {
+      html = "<p>" + cloche + "<span><b>Être prévenue à chaque étape sur cet iPhone&nbsp;?</b></span></p>" +
+        "<ol><li>Touchez <b>Partager</b> (le carré avec la flèche ↑) en bas de Safari.</li>" +
+        "<li>Choisissez <b>« Sur l'écran d'accueil »</b>, puis « Ajouter ».</li>" +
+        "<li>Ouvrez SORETOUL depuis la nouvelle icône, allez dans « Suivre ma commande » et touchez « Recevoir les nouvelles ».</li></ol>";
+    } else if (etat === "bloque") {
+      html = "<p>" + cloche + "<span><b>Notifications bloquées</b> sur ce téléphone. Autorisez-les dans les réglages du navigateur (⋮ → Paramètres → Notifications), puis rechargez la page.</span></p>";
+    } else if (!exemple && await NotifsClient.estAbonne(numero).catch(function () { return false; })) {
+      el.classList.add("suivi-notifs-actif");
+      html = "<p>" + icone("coche") + "<span><b>Notifications activées</b> : vous serez prévenue sur ce téléphone à chaque étape (en route, livrée).</span></p>" +
+        '<button class="btn-lien" type="button" data-notifs-client-stop>Ne plus être prévenue</button>';
+    } else {
+      html = "<p>" + cloche + "<span>Recevez une notification sur ce téléphone quand votre commande est <b>en route</b> et quand elle est <b>livrée</b>.</span></p>" + bouton;
+    }
+    el.innerHTML = html;
+    el.hidden = false;
+  }
+
+  zone.addEventListener("click", async function (e) {
+    const oui = e.target.closest("[data-notifs-client]");
+    const non = e.target.closest("[data-notifs-client-stop]");
+    if (!oui && !non) return;
+    const numero = (zone.querySelector(".commande-tete b") || {}).textContent || "";
+    if (!enLigne) { Panier.notifier("Aperçu : cela marchera quand la base sera branchée."); return; }
+    if (non) {
+      non.disabled = true;
+      try { await NotifsClient.arreter(numero); Panier.notifier("Vous ne serez plus prévenue pour " + numero); }
+      catch (err) { Panier.notifier("Connexion impossible. Réessayez."); }
+      carteNotifs(numero, false);
+      return;
+    }
+    // La question doit partir tout de suite, dans le toucher
+    const permission = NotifsClient.demanderPermission();
+    oui.disabled = true;
+    oui.textContent = "Un instant…";
+    try {
+      if (await permission !== "granted") { carteNotifs(numero, false); return; }
+      await NotifsClient.abonner(numero, form.telephone.value.trim());
+      Panier.notifier("C'est activé ✓ Vous serez prévenue à chaque étape.");
+    } catch (err) {
+      Panier.notifier(err.metier ? err.message : "Activation impossible pour le moment. Réessayez.");
+    }
+    carteNotifs(numero, false);
+  });
+
+  // Une notification arrive pendant que la page est ouverte : on met le suivi à jour
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", function (e) {
+      if (e.data && e.data.type === "nouvelle-commande" && !zone.hidden && form.numero.value && form.telephone.value) chercher();
+    });
   }
 
   function exemple(numero) {

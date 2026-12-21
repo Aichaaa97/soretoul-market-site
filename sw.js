@@ -63,7 +63,8 @@ self.addEventListener("push", function (e) {
       tag: m.tag || "soretoul",
       renotify: true,
       vibrate: [200, 100, 200],
-      data: { url: m.url || "admin" }
+      // Notification d'une cliente (tag « suivi:SM-1083 ») : ouvre le suivi de SA commande
+      data: { url: /^suivi:/.test(m.tag || "") ? "suivi?n=" + encodeURIComponent(m.tag.slice(6)) : (m.url || "admin") }
     }),
     // Si la page est déjà ouverte : elle se met à jour toute seule
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (fenetres) {

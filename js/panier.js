@@ -311,6 +311,9 @@ const Panier = (function () {
     const bouton = f.querySelector('[type="submit"]');
     erreur.hidden = true;
     let numero = null;
+    // « Me prévenir sur ce téléphone » : la question doit être posée TOUT DE SUITE (dans le toucher)
+    const caseNotifs = f.querySelector("[data-case-notifs]");
+    const permission = caseNotifs && !caseNotifs.hidden && f.notifs.checked ? NotifsClient.demanderPermission() : null;
     if (typeof Base !== "undefined" && Base.active) {
       const texteBouton = bouton.innerHTML;
       bouton.disabled = true;
@@ -329,6 +332,15 @@ const Panier = (function () {
           articles: lire().map(function (a) { return { slug: a.slug, quantite: a.quantite }; })
         });
         numero = res.numero;
+        // Abonne ce téléphone à la commande (jamais bloquant : WhatsApp s'ouvre quand même)
+        if (permission && numero) {
+          bouton.textContent = "Activation des notifications…";
+          const delai = function (ms) { return new Promise(function (r) { setTimeout(function () { r("delai"); }, ms); }); };
+          try {
+            const choix = await Promise.race([permission, delai(30000)]);
+            if (choix === "granted") await Promise.race([NotifsClient.abonner(numero, f.telephone.value.trim()), delai(8000)]);
+          } catch (e) { /* pas grave : la cliente peut activer depuis « Suivre ma commande » */ }
+        }
       } catch (err) {
         if (err.metier) {
           erreur.textContent = err.message;
@@ -402,6 +414,12 @@ const Panier = (function () {
 
   /* ---------- Démarrage ---------- */
   function initialiser() {
+    // « Me prévenir sur ce téléphone » : seulement si ce téléphone peut recevoir les notifications
+    // (Android, ou iPhone avec le site sur l'écran d'accueil) et si la base est branchée
+    const caseNotifs = document.querySelector("[data-case-notifs]");
+    if (caseNotifs && typeof NotifsClient !== "undefined" && typeof Base !== "undefined" && Base.active) {
+      caseNotifs.hidden = NotifsClient.etat() !== "ok";
+    }
     // Zones de livraison dans le formulaire
     const select = document.getElementById("cmd-zone");
     if (select) {

@@ -128,6 +128,8 @@ const PAGES_MENU = [
             <div><dt>Livraison</dt><dd id="total-livraison">—</dd></div>
             <div class="total"><dt>Total</dt><dd id="total-general">0 F</dd></div>
           </dl>
+          <!-- Notifications de la commande (montrée seulement si ce téléphone peut les recevoir : js/panier.js) -->
+          <label class="case-promos case-notifs" data-case-notifs hidden><input type="checkbox" name="notifs" checked><span>${icone("cloche")}<b>Me prévenir sur ce téléphone</b> : commande reçue, en route, livrée</span></label>
           <p id="erreur-commande" class="erreur-form" role="alert" hidden></p>
           <button class="btn btn-whatsapp btn-large" type="submit">${icone("whatsapp")}Commander sur WhatsApp</button>
           <p class="aide-commande">Votre message sera prêt dans WhatsApp, vous n'avez plus qu'à l'envoyer.</p>

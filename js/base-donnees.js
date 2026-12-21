@@ -162,3 +162,72 @@ const Base = (function () {
 
   return { active: active, passerCommande: passerCommande, demanderAlerte: demanderAlerte, jetonClient: jetonClient, appeler: appeler };
 })();
+
+
+/* =====================================================================
+   Notifications pour la CLIENTE (sans compte) : « commande reçue »,
+   « en cours de livraison », « Injoignable / Reportée », « livrée ».
+   - Android : marche directement dans le navigateur.
+   - iPhone : seulement si le site est ajouté à l'écran d'accueil (règle d'Apple).
+   La cliente prouve que c'est sa commande avec le N° + son téléphone.
+   ===================================================================== */
+const NotifsClient = (function () {
+  const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const installee = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  function navigateurOk() {
+    return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && window.isSecureContext;
+  }
+  // "ok" | "iphone" (à ajouter à l'écran d'accueil) | "bloque" | "impossible"
+  function etat() {
+    if (iphone && !installee) return "iphone";
+    if (!navigateurOk()) return "impossible";
+    if (Notification.permission === "denied") return "bloque";
+    return "ok";
+  }
+  function deB64url(texte) {
+    const b = atob(texte.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((texte.length + 3) % 4));
+    return Uint8Array.from(b, function (c) { return c.charCodeAt(0); });
+  }
+  // À appeler DIRECTEMENT dans le toucher (avant toute attente), sinon le téléphone refuse
+  function demanderPermission() {
+    if (!navigateurOk()) return Promise.resolve("denied");
+    if (Notification.permission !== "default") return Promise.resolve(Notification.permission);
+    return Notification.requestPermission();
+  }
+  async function enregistrement() {
+    let reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) reg = await navigator.serviceWorker.register("sw.js");
+    return navigator.serviceWorker.ready.then(function (r) { return r || reg; });
+  }
+  async function abonnementActuel() {
+    if (!navigateurOk()) return null;
+    const reg = await navigator.serviceWorker.getRegistration();
+    return reg ? reg.pushManager.getSubscription() : null;
+  }
+  // Abonne ce téléphone à la commande (la permission doit déjà être donnée)
+  async function abonner(numero, telephone) {
+    const reg = await enregistrement();
+    let abo = await reg.pushManager.getSubscription();
+    if (!abo) {
+      const cle = await Base.appeler("push_cle_publique", {});
+      if (!cle) throw new Error("Notifications pas encore prêtes.");
+      abo = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64url(cle) });
+    }
+    const j = abo.toJSON();
+    const r = await Base.appeler("push_client_abonner", {
+      p_numero: numero, p_telephone: telephone, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth
+    });
+    if (r && r.erreur) { const e = new Error(r.erreur); e.metier = true; throw e; }
+    return r;
+  }
+  async function estAbonne(numero) {
+    const abo = await abonnementActuel();
+    if (!abo || Notification.permission !== "granted") return false;
+    return !!(await Base.appeler("push_client_abonne", { p_numero: numero, p_endpoint: abo.endpoint }));
+  }
+  async function arreter(numero) {
+    const abo = await abonnementActuel();
+    if (abo) await Base.appeler("push_client_desabonner", { p_numero: numero, p_endpoint: abo.endpoint });
+  }
+  return { etat: etat, demanderPermission: demanderPermission, abonner: abonner, estAbonne: estAbonne, arreter: arreter };
+})();

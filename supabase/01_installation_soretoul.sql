@@ -1970,6 +1970,21 @@ create table if not exists public.push_file (
 );
 alter table public.push_file add column if not exists commande_id uuid references public.commandes (id) on delete cascade;
 alter table public.push_file alter column texte drop not null;
+-- client = true : message pour les téléphones abonnés à CETTE commande (la cliente)
+alter table public.push_file add column if not exists client boolean not null default false;
+
+-- Téléphones des clientes abonnés à leur commande (sans compte)
+create table if not exists public.push_clients (
+  id          bigint generated always as identity primary key,
+  commande_id uuid not null references public.commandes (id) on delete cascade,
+  endpoint    text not null check (endpoint like 'https://%' and char_length(endpoint) <= 1000),
+  p256dh      text not null check (char_length(p256dh) <= 200),
+  auth        text not null check (char_length(auth) <= 100),
+  created_at  timestamptz not null default now(),
+  unique (commande_id, endpoint)
+);
+alter table public.push_clients enable row level security;
+revoke all on public.push_clients from anon, authenticated;
 alter table public.push_file enable row level security;
 revoke all on public.push_file from anon, authenticated;
 
@@ -2075,44 +2090,73 @@ begin
   perform public.push_reveiller();
 end $$;
 
--- FONCTION D'ENVOI (avec le jeton) : messages à envoyer + téléphones + clés
+-- FONCTION D'ENVOI (avec le jeton) : messages à envoyer + téléphones + clés.
+-- Chaque message est donné UNE FOIS PAR DESTINATAIRE (« pour ») : la fonction
+-- Supabase envoie un message seulement aux téléphones dont user_id = « pour ».
+--   - admin / livreurs : « pour » = leur identifiant
+--   - cliente          : « pour » = 'commande:' + id de sa commande
 create or replace function public.push_a_envoyer(p_jeton uuid)
 returns json language plpgsql security definer set search_path = '' as $$
 declare
   v_cfg public.push_config;
   v_messages json;
+  v_commandes uuid[];
 begin
   select * into v_cfg from public.push_config where id = 1;
   if not found or v_cfg.jeton is distinct from p_jeton then
     raise exception 'Accès refusé.' using errcode = '42501';
   end if;
   delete from public.push_file where created_at < now() - interval '7 days';
+  -- Clientes : plus de nouvelles après la livraison / l'annulation (ou 30 jours)
+  delete from public.push_clients pc
+   using public.commandes c
+   where c.id = pc.commande_id
+     and ((c.statut <> 'EN_ATTENTE' and c.updated_at < now() - interval '1 day')
+          or pc.created_at < now() - interval '30 days');
   -- On prend les messages récents pas encore envoyés (et on les marque : jamais deux fois)
   with pris as (
     update public.push_file set envoye_le = now()
      where envoye_le is null and created_at > now() - interval '1 hour'
-    returning id, titre, texte, commande_id, tag, pour
-  )
-  select coalesce(json_agg(json_build_object('titre', f.titre, 'tag', f.tag, 'pour', f.pour,
-           'texte', coalesce(f.texte, 'Nouvelle commande ' || c.numero
+    returning id, titre, texte, commande_id, tag, pour, client
+  ), msgs as (
+    select f.id, f.titre, f.tag, f.pour, f.client, f.commande_id,
+           coalesce(f.texte, 'Nouvelle commande ' || c.numero
                      || coalesce(' · ' || nullif(c.zone, ''), '')
-                     || ' · ' || replace(to_char(c.total, 'FM999G999G999'), ',', ' ') || ' F'))
-           order by f.id), '[]'::json)
-    into v_messages
-    from pris f left join public.commandes c on c.id = f.commande_id
-   where f.texte is not null or c.id is not null;
+                     || ' · ' || replace(to_char(c.total, 'FM999G999G999'), ',', ' ') || ' F') as texte
+      from pris f left join public.commandes c on c.id = f.commande_id
+     where f.texte is not null or c.id is not null
+  ), equipe as (
+    select distinct a.user_id from public.push_abonnements a
+      join public.profiles p on p.id = a.user_id
+     where p.role in ('admin', 'livreur')
+  )
+  select coalesce(json_agg(json_build_object('titre', m.titre, 'tag', m.tag, 'texte', m.texte, 'pour', d.pour)
+           order by m.id), '[]'::json),
+         array_agg(distinct m.commande_id) filter (where m.client)
+    into v_messages, v_commandes
+    from msgs m
+    cross join lateral (
+      select 'commande:' || m.commande_id::text as pour where m.client
+      union all select m.pour::text where not m.client and m.pour is not null
+      union all select e.user_id::text from equipe e where not m.client and m.pour is null
+    ) d;
   return json_build_object(
     'cle_publique', v_cfg.cle_publique,
     'cle_privee', v_cfg.cle_privee,
     'messages', v_messages,
-    'abonnements', (select coalesce(json_agg(json_build_object('id', a.id, 'user_id', a.user_id, 'page', a.page,
-                       'endpoint', a.endpoint, 'p256dh', a.p256dh, 'auth', a.auth)), '[]'::json)
-                      from public.push_abonnements a
-                      join public.profiles p on p.id = a.user_id
-                     where p.role in ('admin', 'livreur')));
+    'abonnements', (select coalesce(json_agg(x), '[]'::json) from (
+        select a.id, a.user_id::text as user_id, a.page, a.endpoint, a.p256dh, a.auth
+          from public.push_abonnements a
+          join public.profiles p on p.id = a.user_id
+         where p.role in ('admin', 'livreur')
+        union all
+        -- Téléphones des clientes concernées (id négatif : pour les reconnaître au retrait)
+        select -pc.id, 'commande:' || pc.commande_id::text, 'client', pc.endpoint, pc.p256dh, pc.auth
+          from public.push_clients pc
+         where pc.commande_id = any (coalesce(v_commandes, '{}'))) x));
 end $$;
 
--- FONCTION D'ENVOI : retirer les téléphones désabonnés
+-- FONCTION D'ENVOI : retirer les téléphones désabonnés (id négatif = téléphone d'une cliente)
 create or replace function public.push_retirer(p_jeton uuid, p_ids bigint[])
 returns void language plpgsql security definer set search_path = '' as $$
 begin
@@ -2120,6 +2164,7 @@ begin
     raise exception 'Accès refusé.' using errcode = '42501';
   end if;
   delete from public.push_abonnements where id = any (p_ids);
+  delete from public.push_clients where -id = any (p_ids);
 end $$;
 
 revoke execute on function public.push_cle(), public.push_creer_cles(text, jsonb, text),
@@ -2130,3 +2175,153 @@ grant execute on function public.push_cle(), public.push_creer_cles(text, jsonb,
   public.push_essai() to authenticated;
 -- La fonction d'envoi appelle avec la clé publishable : protégée par le jeton secret
 grant execute on function public.push_a_envoyer(uuid), public.push_retirer(uuid, bigint[]) to anon;
+
+
+-- =====================================================================
+--  NOTIFICATIONS POUR LES CLIENTES (sans compte)
+--  ---------------------------------------------------------------------
+--  En commandant (ou sur « Suivre ma commande »), la cliente accepte les
+--  notifications sur son téléphone (Android : dans le navigateur ;
+--  iPhone : site ajouté à l'écran d'accueil). Elle reçoit ensuite :
+--    1. « commande reçue »  2. « en cours de livraison »
+--    3. « Injoignable / Reportée » si le livreur le signale  4. « livrée »
+--  Elle prouve que c'est sa commande avec le N° + son téléphone (comme le suivi).
+-- =====================================================================
+
+-- La clé publique des notifications (publique par nature)
+create or replace function public.push_cle_publique()
+returns text language sql stable security definer set search_path = '' as $$
+  select cle_publique from public.push_config where id = 1;
+$$;
+
+-- Le message envoyé à la cliente selon l'étape de sa commande (null = rien à dire)
+create or replace function public.push_client_texte(p_c public.commandes, p_etape text)
+returns text language sql stable security definer set search_path = '' as $$
+  select case p_etape
+    when 'recue' then 'Votre commande ' || p_c.numero || ' est bien reçue ✓ Nous vous préviendrons à chaque étape.'
+    when 'en_cours' then 'Votre commande ' || p_c.numero || ' est en cours de livraison 🛵'
+      || coalesce(' ' || (select nullif(split_part(trim(coalesce(p.nom, '')), ' ', 1), '')
+                            from public.profiles p where p.id = p_c.livreur_id) || ', votre livreur, est en route.', ' Le livreur est en route.')
+    when 'signal' then p_c.numero || ' : ' || case p_c.signalement
+      when 'NE_REPOND_PAS' then 'le livreur a essayé de vous appeler, sans réponse. Appelez-le ou répondez à son prochain appel.'
+      when 'REPORTEE' then 'votre livraison est reportée. Le livreur vous recontacte pour convenir d''un nouveau moment.'
+      when 'CLIENT_ABSENT' then 'le livreur est passé, mais personne n''était là. Appelez-le pour convenir d''une autre heure.'
+      when 'ADRESSE_INTROUVABLE' then 'le livreur ne trouve pas votre adresse. Appelez-le, ou envoyez-lui votre position sur WhatsApp.'
+    end
+    when 'livree' then 'Votre commande ' || p_c.numero || ' est livrée ✓ Merci pour votre confiance ! Donnez-nous votre avis en 1 minute.'
+  end;
+$$;
+revoke execute on function public.push_client_texte(public.commandes, text) from public, anon, authenticated;
+
+-- Mettre un message dans la file pour les téléphones de la cliente
+create or replace function public.push_client_envoyer(p_c public.commandes, p_etape text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_texte text := public.push_client_texte(p_c, p_etape);
+begin
+  if v_texte is null or not exists (select 1 from public.push_clients where commande_id = p_c.id) then
+    return;
+  end if;
+  insert into public.push_file (titre, texte, commande_id, tag, client)
+  values ('SORETOUL MARKET', v_texte, p_c.id, 'suivi:' || p_c.numero, true);
+  perform public.push_reveiller();
+end $$;
+revoke execute on function public.push_client_envoyer(public.commandes, text) from public, anon, authenticated;
+
+-- CLIENTE : abonner ce téléphone à sa commande (N° + téléphone de la commande)
+create or replace function public.push_client_abonner(p_numero text, p_telephone text,
+  p_endpoint text, p_p256dh text, p_auth text)
+returns json language plpgsql security definer set search_path = '' as $$
+declare
+  v_tel     text := right(regexp_replace(coalesce(p_telephone, ''), '[^0-9]', '', 'g'), 9);
+  v_num     text := 'SM-' || regexp_replace(coalesce(p_numero, ''), '[^0-9]', '', 'g');
+  v_c       public.commandes;
+  v_nouveau boolean;
+begin
+  if char_length(v_tel) < 8 or v_num = 'SM-' then
+    raise exception 'Vérifiez le numéro de commande et le téléphone.';
+  end if;
+  if (select count(*) from public.suivi_essais
+       where telephone = v_tel and created_at > now() - interval '1 hour') >= 10 then
+    raise exception 'Trop d''essais. Réessayez dans une heure ou écrivez-nous sur WhatsApp.';
+  end if;
+  select * into v_c from public.commandes
+   where numero = v_num
+     and right(regexp_replace(coalesce(telephone, ''), '[^0-9]', '', 'g'), 9) = v_tel;
+  if not found then
+    -- Pas d'erreur ici (elle effacerait l'essai noté) : on répond « introuvable »
+    insert into public.suivi_essais (telephone) values (v_tel);
+    return json_build_object('erreur', 'Commande introuvable avec ce numéro et ce téléphone.');
+  end if;
+  if v_c.statut <> 'EN_ATTENTE' then
+    raise exception 'Cette commande est déjà livrée ou annulée.';
+  end if;
+  if p_endpoint is null or p_endpoint !~ '^https://' or char_length(p_endpoint) > 1000
+     or char_length(coalesce(p_p256dh, '')) not between 1 and 200 or char_length(coalesce(p_auth, '')) not between 1 and 100 then
+    raise exception 'Notifications impossibles sur ce téléphone.';
+  end if;
+  if (select count(*) from public.push_clients where commande_id = v_c.id and endpoint <> p_endpoint) >= 5 then
+    raise exception 'Trop de téléphones pour cette commande.';
+  end if;
+  insert into public.push_clients (commande_id, endpoint, p256dh, auth)
+  values (v_c.id, p_endpoint, p_p256dh, p_auth)
+  on conflict (commande_id, endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth
+  returning (xmax = 0) into v_nouveau;
+  -- Premier abonnement : un message tout de suite (« reçue » ou « en cours »)
+  if v_nouveau then
+    perform public.push_client_envoyer(v_c,
+      case when v_c.livreur_id is not null or v_c.en_route_le is not null then 'en_cours' else 'recue' end);
+  end if;
+  return json_build_object('numero', v_c.numero, 'nouveau', v_nouveau);
+end $$;
+
+-- CLIENTE : ce téléphone est-il abonné ? / arrêter
+create or replace function public.push_client_abonne(p_numero text, p_endpoint text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.push_clients pc join public.commandes c on c.id = pc.commande_id
+                  where c.numero = upper(trim(p_numero)) and pc.endpoint = p_endpoint);
+$$;
+create or replace function public.push_client_desabonner(p_numero text, p_endpoint text)
+returns void language sql security definer set search_path = '' as $$
+  delete from public.push_clients pc using public.commandes c
+   where c.id = pc.commande_id and c.numero = upper(trim(p_numero)) and pc.endpoint = p_endpoint;
+$$;
+
+-- Chaque étape de la commande -> un message pour la cliente
+create or replace function public.push_client_etape()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_etape text;
+begin
+  if new.canal = 'MANUEL' then
+    return new;
+  end if;
+  if new.statut = 'VALIDEE' and old.statut is distinct from 'VALIDEE' then
+    v_etape := 'livree';
+  elsif new.statut = 'EN_ATTENTE' then
+    if new.signalement is not null
+       and (new.signalement is distinct from old.signalement or new.signale_le is distinct from old.signale_le) then
+      v_etape := 'signal';
+    elsif (new.livreur_id is not null or new.en_route_le is not null)
+          and not (old.livreur_id is not null or old.en_route_le is not null) then
+      v_etape := 'en_cours';
+    end if;
+  end if;
+  if v_etape is not null then
+    begin
+      perform public.push_client_envoyer(new, v_etape);
+    exception when others then
+      raise warning 'Notification cliente non préparée : %', sqlerrm;  -- la commande change quand même
+    end;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.push_client_etape() from public, anon, authenticated;
+drop trigger if exists commandes_push_client on public.commandes;
+create trigger commandes_push_client after update on public.commandes
+  for each row execute function public.push_client_etape();
+
+revoke execute on function public.push_cle_publique(), public.push_client_abonner(text, text, text, text, text),
+  public.push_client_abonne(text, text), public.push_client_desabonner(text, text) from public;
+grant execute on function public.push_cle_publique(), public.push_client_abonner(text, text, text, text, text),
+  public.push_client_abonne(text, text), public.push_client_desabonner(text, text) to anon, authenticated;
