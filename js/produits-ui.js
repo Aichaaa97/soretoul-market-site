@@ -63,7 +63,7 @@ function carteProduit(p, options) {
                 return "<li" + (/sticks/i.test(c) ? ' class="cadeau"' : "") + ">" + echapper(c) + "</li>";
               }).join("") + "</ul>" : "") +
       '<p class="carte-prix">' + formaterPrix(p.prix) +
-        (p.separe ? ' <s title="Prix des produits achetés séparément">' + formaterPrix(p.separe) + "</s>" : "") + "</p>" +
+        (p.separe ? ' <s title="Prix normal">' + formaterPrix(p.separe) + "</s>" : "") + "</p>" +
       boutonsAchat(p, rupture) +
     "</div>" +
   "</article>";

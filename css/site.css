@@ -62,7 +62,7 @@ p { margin: 0 0 1em; }
 .btn-blanc:hover { box-shadow: 0 6px 20px rgba(0, 0, 0, .18); }
 .btn-blanc .icone { transition: transform .2s; }
 .btn-blanc:hover .icone { transform: translateX(3px); }
-/* Boutons WhatsApp dans les pages : cyan. Seul le bouton rond flottant (.wa-flottant) reste vert. */
+/* Boutons WhatsApp dans les pages : cyan (plus de bouton rond flottant vert). */
 .btn-whatsapp { background: var(--cyan); color: var(--blanc); }
 .btn-whatsapp:hover { background: var(--cyan-survol); }
 .btn-large { width: 100%; min-height: 54px; font-size: 1.05rem; }
@@ -483,12 +483,6 @@ p { margin: 0 0 1em; }
 .reseaux a:hover { background: var(--blanc); color: var(--bleu); }
 .pied-bas { border-top: 1px solid rgba(255, 255, 255, .12); margin: 32px 0 0; padding-top: 16px; text-align: center; font-size: .78rem; }
 
-.wa-flottant { position: fixed; right: 20px; bottom: 20px; z-index: 999; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--vert-wa); color: var(--blanc); box-shadow: 0 6px 18px rgba(37, 211, 102, .35), 0 4px 12px rgba(0, 0, 0, .18); transition: transform .15s;}
-.wa-flottant:hover { transform: scale(1.07); }
-.wa-flottant .icone { width: 29px; height: 29px; }
-.panier-ouvert .wa-flottant, .menu-ouvert .wa-flottant { opacity: 0; pointer-events: none; }
-/* Espace libre en bas de page : le bouton flottant ne recouvre jamais le dernier texte */
-.pied { padding-bottom: 92px; }
 
 /* ---------- Apparition douce au défilement ---------- */
 .apparait { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s ease; }

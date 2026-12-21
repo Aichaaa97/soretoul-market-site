@@ -27,7 +27,7 @@ Site en ligne : https://aichaaa97.github.io/soretoul-market-site/ — lancement 
 
 ## Design
 - Bleu foncé `#0D2B8B`, blanc, gris, cyan `#00A8E8`.
-- Boutons WhatsApp dans les pages : **cyan**. Seul le bouton rond flottant WhatsApp est **vert** `#25D366`.
+- Boutons WhatsApp dans les pages : **cyan**. Plus de bouton rond flottant WhatsApp (retiré à sa demande, déc. 2026).
 - Espace admin : **aucun rouge**.
 - Tout doit bien marcher sur **téléphone** (la plupart des clientes commandent sur mobile).
 

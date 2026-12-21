@@ -69,7 +69,7 @@
       "<h1>" + echapper(p.nom) + "</h1>" +
       '<p class="fiche-accroche">' + echapper(estPack ? p.accroche : p.resume) + "</p>" +
       '<p class="fiche-prix">' + formaterPrix(p.prix) +
-        (p.separe ? ' <s title="Prix des produits achetés séparément">' + formaterPrix(p.separe) + "</s>" : "") + "</p>" +
+        (p.separe ? ' <s title="Prix normal">' + formaterPrix(p.separe) + "</s>" : "") + "</p>" +
 
       /* « Dans ce pack » : un clic sur une petite photo amène la galerie dessus */
       (estPack ? '<h2 class="fiche-titre">Dans ce pack</h2><ul class="dans-pack">' +
@@ -139,7 +139,7 @@
     if (CATALOGUE.indexOf(p) === -1) { location.reload(); return; }   // produit retiré de la vente
     const r = p.stock !== null && p.stock <= 0;
     zoneFiche.querySelector(".fiche-prix").innerHTML = formaterPrix(p.prix) +
-      (p.separe ? ' <s title="Prix des produits achetés séparément">' + formaterPrix(p.separe) + "</s>" : "");
+      (p.separe ? ' <s title="Prix normal">' + formaterPrix(p.separe) + "</s>" : "");
     zoneFiche.querySelector("[data-achat]").innerHTML = boutonsAchat(p, r);
     const note = zoneFiche.querySelector(".fiche-stock");
     if (note) note.textContent = !p.partenaire && p.stock > 0 && p.stock <= 5 ? "Plus que " + p.stock + " en stock" : "";

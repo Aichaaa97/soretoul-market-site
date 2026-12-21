@@ -169,8 +169,7 @@ const PAGES_MENU = [
         <li>${icone("horloge")}<span data-texte="horaires"></span></li></ul></div>
     </div>
     <p class="pied-bas">© 2026 SORETOUL MARKET - Tous droits réservés</p>
-  </footer>
-  <a class="wa-flottant" data-lien="whatsapp" target="_blank" rel="noopener" aria-label="Nous écrire sur WhatsApp">${icone("whatsapp")}</a>`;
+  </footer>`;
 
   document.body.insertAdjacentHTML("afterbegin", entete);
   document.body.insertAdjacentHTML("beforeend", tiroir + pied);
