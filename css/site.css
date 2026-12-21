@@ -1332,3 +1332,12 @@ p { margin: 0 0 1em; }
 .doublon-commande p { margin: 0 0 10px; }
 .doublon-commande .btn { width: 100%; margin-top: 8px; }
 .suivi-annuler-form .signal-form-boutons { grid-template-columns: 1fr; }
+
+/* Page « Conditions et confidentialité » */
+.texte-legal { max-width: 46em; line-height: 1.65; }
+.texte-legal .legal-maj { color: var(--gris-texte, #6B7280); font-size: .85rem; margin: 0 0 8px; }
+.texte-legal h2 { color: var(--bleu); font-size: 1.2rem; margin: 30px 0 10px; scroll-margin-top: 90px; }
+.texte-legal h3 { color: var(--bleu); font-size: 1rem; margin: 18px 0 6px; }
+.texte-legal ul:not(.faq-zones) { padding-left: 20px; margin: 0 0 12px; }
+.texte-legal li { margin-bottom: 6px; }
+.texte-legal a { color: var(--bleu); text-decoration: underline; overflow-wrap: anywhere; }

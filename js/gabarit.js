@@ -160,7 +160,8 @@ const PAGES_MENU = [
         <li><a href="contact#echanges">Échanges et retours</a></li>
         <li><a href="contact#livraison">Livraison et paiement</a></li>
         <li><a href="contact#faq">Questions fréquentes</a></li>
-        <li><a href="guides">Comment utiliser mon produit</a></li></ul></div>
+        <li><a href="guides">Comment utiliser mon produit</a></li>
+        <li><a href="conditions">Conditions et confidentialité</a></li></ul></div>
       <div><h3>Contact</h3><ul class="pied-contact">
         <li>${icone("telephone")}<a data-lien="telephone"><span data-texte="telephone"></span></a></li>
         <li>${icone("mail")}<a data-lien="mail"><span data-texte="email"></span></a></li>
