@@ -56,6 +56,27 @@
       "<p><b>" + echapper(m.court) + "</b>" + (c.signale_le ? " · " + echapper(quand(c.signale_le)) : "") + "<br>" + echapper(m.cliente) + "</p></div>";
   }
 
+  /* ---------- « Annuler ma commande » : seulement avant le départ du livreur ---------- */
+  const MOTIFS_ANNULATION = { ERREUR: "Je me suis trompée", DOUBLE: "J'ai commandé deux fois", PAS_DISPONIBLE: "Je ne suis plus disponible", AUTRE: "Autre raison" };
+  function blocAnnulation(c) {
+    if (!c.annulable) {
+      return (c.en_route_le || c.confiee_le) ? '<p class="suivi-annuler-tard">Envie d\'annuler&nbsp;? Le livreur est déjà en route&nbsp;: appelez-le ou écrivez-nous sur WhatsApp.</p>' : "";
+    }
+    return '<div class="suivi-annuler">' +
+      '<button class="btn btn-annuler" type="button" data-annuler-ouvrir>Annuler ma commande</button>' +
+      '<form class="signal-form suivi-annuler-form" data-annuler-form hidden novalidate>' +
+        '<fieldset><legend>Pourquoi annulez-vous&nbsp;?</legend><div class="signal-motifs">' +
+          Object.keys(MOTIFS_ANNULATION).map(function (k) {
+            return '<label><input type="radio" name="motif" value="' + k + '"><span>' + MOTIFS_ANNULATION[k] + "</span></label>";
+          }).join("") +
+        "</div></fieldset>" +
+        '<p class="erreur-form" data-annuler-erreur hidden></p>' +
+        '<div class="signal-form-boutons">' +
+          '<button class="btn btn-principal" type="submit" data-annuler-confirmer>Annuler la commande</button>' +
+          '<button class="btn btn-contour" type="button" data-annuler-fermer>Garder ma commande</button>' +
+        "</div></form></div>";
+  }
+
   function dessiner(c, exemple) {
     const annulee = c.statut === "ANNULEE";
     // Étape 2 « En cours de livraison » : dès qu'un livreur a la commande (« Je suis en route »,
@@ -78,13 +99,15 @@
         '<span class="statut statut-' + (annulee ? "annulee" : etape === 3 ? "livree" : "attente") + '">' +
         (annulee ? "Annulée" : etape === 3 ? "Livrée" : "En cours") + "</span></div>" +
       (annulee
-        ? '<p class="suivi-annulee">Cette commande a été annulée. Une question&nbsp;? Écrivez-nous.</p>'
+        ? '<p class="suivi-annulee">' + (c.annulee_par === "CLIENTE" ? "Vous avez annulé cette commande" + (c.annulee_le ? " (" + echapper(quand(c.annulee_le)) + ")" : "") + ". Vous pouvez repasser commande quand vous voulez."
+            : "Cette commande a été annulée. Une question&nbsp;? Écrivez-nous.") + "</p>"
         : '<ol class="suivi-etapes">' + etapes.map(function (e, i) {
             const etat = i + 1 < etape ? "faite" : i + 1 === etape ? "actuelle" : "a-venir";
             return '<li class="' + etat + '"><span class="suivi-point">' + (i + 1 <= etape ? icone("coche") : "") + "</span>" +
               "<div><b>" + e.titre + "</b>" + (e.detail && i + 1 <= etape ? "<small>" + echapper(e.detail) + "</small>" : "") + "</div></li>";
           }).join("") + "</ol>" + blocSignalement(c) + blocLivreur(c)) +
       (c.statut === "EN_ATTENTE" ? '<div class="suivi-notifs" data-suivi-notifs hidden></div>' : "") +
+      (c.statut === "EN_ATTENTE" ? blocAnnulation(c) : "") +
       '<ul class="commande-lignes">' + lignes + "</ul>" +
       '<div class="commande-pied"><span>' + (c.zone ? "Livraison : " + echapper(c.zone) : "") + "</span><b>Total " + formaterPrix(c.total) +
         (c.frais_livraison === null ? " + transport" : "") + "</b></div>" +
@@ -122,6 +145,50 @@
     el.hidden = false;
   }
 
+  /* Annulation : ouvrir / fermer / confirmer (deux touches) */
+  zone.addEventListener("click", function (e) {
+    const ouvrir = e.target.closest("[data-annuler-ouvrir]");
+    const fermer = e.target.closest("[data-annuler-fermer]");
+    if (!ouvrir && !fermer) return;
+    const f = zone.querySelector("[data-annuler-form]");
+    f.hidden = !ouvrir;
+    zone.querySelector("[data-annuler-ouvrir]").hidden = !!ouvrir;
+    if (ouvrir) f.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+  zone.addEventListener("change", function (e) {
+    if (e.target.name === "motif" && e.target.closest("[data-annuler-form]")) zone.querySelector("[data-annuler-erreur]").hidden = true;
+  });
+  zone.addEventListener("submit", async function (e) {
+    const f = e.target.closest("[data-annuler-form]");
+    if (!f) return;
+    e.preventDefault();
+    const err = f.querySelector("[data-annuler-erreur]");
+    const motif = (f.querySelector('input[name="motif"]:checked') || {}).value;
+    if (!motif) { err.textContent = "Choisissez la raison de l'annulation."; err.hidden = false; return; }
+    const b = f.querySelector("[data-annuler-confirmer]");
+    if (!b.dataset.confirme) {
+      b.dataset.confirme = "1";
+      b.textContent = "Sûre ? Touchez encore pour confirmer";
+      setTimeout(function () { if (b.isConnected && !b.disabled) { delete b.dataset.confirme; b.textContent = "Annuler la commande"; } }, 6000);
+      return;
+    }
+    b.disabled = true;
+    b.textContent = "Annulation…";
+    const numero = (zone.querySelector(".commande-tete b") || {}).textContent || "";
+    if (!enLigne) { Panier.notifier("Aperçu : cela marchera quand la base sera branchée."); b.disabled = false; b.textContent = "Annuler la commande"; delete b.dataset.confirme; return; }
+    try {
+      const r = await Base.appeler("annuler_par_cliente", { p_numero: numero, p_telephone: form.telephone.value.trim(), p_motif: motif });
+      if (r && r.erreur) throw Object.assign(new Error(r.erreur), { metier: true });
+      Panier.notifier("Commande " + numero + " annulée ✓");
+      chercher();
+    } catch (x) {
+      err.textContent = x.metier ? x.message : "Connexion impossible pour le moment. Réessayez dans un instant.";
+      err.hidden = false;
+      b.disabled = false; b.textContent = "Annuler la commande"; delete b.dataset.confirme;
+      if (x.metier && /livreur|livrée/.test(x.message)) chercher();
+    }
+  });
+
   zone.addEventListener("click", async function (e) {
     const oui = e.target.closest("[data-notifs-client]");
     const non = e.target.closest("[data-notifs-client-stop]");
@@ -158,6 +225,8 @@
 
   function exemple(numero) {
     const il = function (h) { return new Date(Date.now() - h * 3600e3).toISOString(); };
+    // Aperçu : SM-1082 = commande juste reçue (on peut encore l'annuler)
+    if (numero === "SM-1082") return { numero: numero, statut: "EN_ATTENTE", created_at: il(0.2), annulable: true, zone: "Dakar", frais_livraison: 2500, total: 19400, lignes: [{ nom: "Pack Essentiel", quantite: 1 }] };
     return { numero: numero || "SM-1081", statut: "EN_ATTENTE", created_at: il(5), confiee_le: il(1), validee_le: null,
       zone: "Rufisque", frais_livraison: 1000, total: 17900,
       signalement: "NE_REPOND_PAS", signale_le: il(0.3),

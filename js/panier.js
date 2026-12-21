@@ -310,6 +310,14 @@ const Panier = (function () {
     const erreur = document.getElementById("erreur-commande");
     const bouton = f.querySelector('[type="submit"]');
     erreur.hidden = true;
+    // Même commande déjà passée sur ce téléphone et pas encore livrée ? On demande avant d'envoyer
+    const boiteDoublon = f.querySelector("[data-doublon]");
+    if (boiteDoublon && !f.dataset.doublonOk) {
+      const deja = commandeIdentique();
+      if (deja) { montrerDoublon(boiteDoublon, deja); return; }
+    }
+    delete f.dataset.doublonOk;
+    if (boiteDoublon) boiteDoublon.hidden = true;
     let numero = null;
     // « Me prévenir sur ce téléphone » : la question doit être posée TOUT DE SUITE (dans le toucher)
     const caseNotifs = f.querySelector("[data-case-notifs]");
@@ -332,6 +340,7 @@ const Panier = (function () {
           articles: lire().map(function (a) { return { slug: a.slug, quantite: a.quantite }; })
         });
         numero = res.numero;
+        retenirCommande(numero, f.telephone.value.trim());
         // Abonne ce téléphone à la commande (jamais bloquant : WhatsApp s'ouvre quand même)
         if (permission && numero) {
           bouton.textContent = "Activation des notifications…";
@@ -393,6 +402,52 @@ const Panier = (function () {
     window.location.href = lienWhatsApp(message.filter(function (l, i) { return l !== "" || i !== 1; }).join("\n"));
   }
 
+  /* ---------- Commande en double ----------
+     Les commandes passées sur CE téléphone (24 h) sont gardées dans le navigateur :
+     numéro, articles, téléphone. Avant d'envoyer une commande identique à une
+     commande pas encore livrée, la cliente doit confirmer. */
+  const CLE_MES_COMMANDES = "soretoul_mes_commandes";
+  function cleArticles(articles) {
+    return articles.map(function (a) { return a.slug + "×" + a.quantite; }).sort().join("|");
+  }
+  function mesCommandes() {
+    let l = [];
+    try { l = JSON.parse(relire(CLE_MES_COMMANDES)) || []; } catch (e) { l = []; }
+    return l.filter(function (c) { return c && c.numero && Date.now() - c.le < 864e5; });
+  }
+  function retenirCommande(numero, telephone) {
+    const l = mesCommandes();
+    l.unshift({ numero: numero, telephone: telephone, articles: cleArticles(lire()),
+      resume: lire().map(function (a) { const p = produit(a.slug); return a.quantite + " × " + (p ? p.nom : a.slug); }).join(", "), le: Date.now() });
+    garder(CLE_MES_COMMANDES, JSON.stringify(l.slice(0, 10)));
+  }
+  function commandeIdentique() {
+    const cle = cleArticles(lire());
+    return mesCommandes().find(function (c) { return c.articles === cle && !c.finie; }) || null;
+  }
+  // Au chargement : on regarde si ces commandes sont déjà livrées / annulées (alors plus de question)
+  function verifierMesCommandes() {
+    if (typeof Base === "undefined" || !Base.active) return;
+    const l = mesCommandes();
+    const aVerifier = l.filter(function (c) { return !c.finie && c.telephone; });
+    if (!aVerifier.length) return;
+    Promise.all(aVerifier.map(function (c) {
+      return Base.appeler("suivre_commande", { p_numero: c.numero, p_telephone: c.telephone })
+        .then(function (r) { if (!r || r.statut !== "EN_ATTENTE") c.finie = true; }, function () { /* pas grave */ });
+    })).then(function () { garder(CLE_MES_COMMANDES, JSON.stringify(l)); });
+  }
+  function montrerDoublon(boite, deja) {
+    const min = Math.max(1, Math.round((Date.now() - deja.le) / 60000));
+    const ilya = min < 60 ? min + " min" : Math.round(min / 60) + " h";
+    boite.innerHTML = "<p>Vous avez déjà commandé <b>" + echapper(deja.resume) + "</b> il y a " + ilya +
+      " (" + echapper(deja.numero) + "), et cette commande n'est pas encore livrée.</p>" +
+      "<p>Voulez-vous vraiment passer une <b>deuxième</b> commande&nbsp;?</p>" +
+      '<button class="btn btn-principal" type="button" data-doublon-oui>Oui, c\'est une nouvelle commande</button>' +
+      '<a class="btn btn-contour" href="suivi?n=' + encodeURIComponent(deja.numero) + '">Non, voir ma commande</a>';
+    boite.hidden = false;
+    boite.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   function oublierEnvoye() {
     try { localStorage.removeItem(CLE_ENVOYE); } catch (e) { /* mémoire indisponible */ }
   }
@@ -420,6 +475,15 @@ const Panier = (function () {
     if (caseNotifs && typeof NotifsClient !== "undefined" && typeof Base !== "undefined" && Base.active) {
       caseNotifs.hidden = NotifsClient.etat() !== "ok";
     }
+    // Commande en double : « Oui, c'est une nouvelle commande » → on envoie quand même
+    verifierMesCommandes();
+    document.addEventListener("click", function (e) {
+      const oui = e.target.closest("[data-doublon-oui]");
+      if (!oui) return;
+      const f = oui.closest("form");
+      f.dataset.doublonOk = "1";
+      f.requestSubmit();
+    });
     // Zones de livraison dans le formulaire
     const select = document.getElementById("cmd-zone");
     if (select) {

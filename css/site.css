@@ -1320,3 +1320,15 @@ p { margin: 0 0 1em; }
 .suivi-notifs .btn { width: 100%; margin-top: 10px; }
 .suivi-notifs-actif { border-color: #BFE6F7; background: #F0FAFE; }
 .suivi-notifs .btn-lien { margin-top: 6px; }
+/* Admin : « Doublon possible » (même téléphone + mêmes articles) — jaune doux, pas de rouge */
+.etiquette-doublon { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #FFF3D6; color: #6B4600; font-size: .7rem; font-weight: 700; }
+/* Suivi : « Annuler ma commande » */
+.suivi-annuler { margin: 0 0 16px; }
+.suivi-annuler > .btn-annuler { width: 100%; min-height: 44px; }
+.suivi-annuler-form { margin-top: 0; }
+.suivi-annuler-tard { margin: 0 0 16px; font-size: .84rem; color: var(--gris-texte); }
+/* Panier : « Vous avez déjà commandé… » */
+.doublon-commande { margin: 0 0 12px; padding: 14px; border: 1.5px solid #F2D9A0; border-radius: 14px; background: #FFFBF1; font-size: .9rem; line-height: 1.5; }
+.doublon-commande p { margin: 0 0 10px; }
+.doublon-commande .btn { width: 100%; margin-top: 8px; }
+.suivi-annuler-form .signal-form-boutons { grid-template-columns: 1fr; }

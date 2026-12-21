@@ -522,6 +522,26 @@
     return false;
   }
 
+  /* « Doublon possible » : commandes EN ATTENTE avec le même téléphone ET les mêmes articles.
+     Renvoie { id : numéro de l'autre commande }. */
+  const MOTIFS_ANNULATION = { ERREUR: "s'est trompée", DOUBLE: "commandée deux fois", PAS_DISPONIBLE: "plus disponible", AUTRE: "autre raison" };
+  function chercherDoublons(commandes) {
+    const groupes = {};
+    commandes.forEach(function (c) {
+      const tel = String(c.telephone || "").replace(/\D/g, "").slice(-9);
+      if (c.statut !== "EN_ATTENTE" || c.canal === "MANUEL" || tel.length < 8) return;
+      const articles = (c.commande_lignes || []).map(function (l) { return (l.produit_id || l.nom_produit) + "×" + l.quantite; }).sort().join("|");
+      (groupes[tel + "#" + articles] = groupes[tel + "#" + articles] || []).push(c);
+    });
+    const res = {};
+    Object.keys(groupes).forEach(function (k) {
+      const g = groupes[k];
+      if (g.length < 2) return;
+      g.forEach(function (c) { res[c.id] = g.filter(function (x) { return x !== c; }).map(function (x) { return x.numero; }).join(", "); });
+    });
+    return res;
+  }
+
   function dessinerCommandes() {
     const q = sansAccents(($("[data-recherche-commande]").value || "").trim());
     const periodeCommandes = $("[data-periode-commandes]").value;
@@ -535,6 +555,7 @@
       ? (liste.length ? pluriel(liste.length, "commande") + " trouvée" + (liste.length > 1 ? "s" : "") + " (recherche dans toutes les commandes)" : "")
       : pluriel(liste.length, "commande");
     document.querySelectorAll("[data-statut]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.statut === filtreStatut ? "true" : "false"); });
+    const doublons = chercherDoublons(donnees.commandes);
     $("[data-liste-commandes]").innerHTML = liste.length ? liste.map(function (c) {
       const s = STATUTS[c.statut];
       const b = bilan([c]);
@@ -542,12 +563,14 @@
       return '<article class="commande commande-admin" data-id="' + c.id + '">' +
         '<div class="commande-tete"><b>' + echapper(c.numero) + "</b>" +
           (manuel ? '<span class="etiquette-manuel">Ajoutée par toi</span>' : "") +
+          (doublons[c.id] ? '<span class="etiquette-doublon" title="Même téléphone et mêmes articles que ' + echapper(doublons[c.id]) + '">Doublon possible · ' + echapper(doublons[c.id]) + "</span>" : "") +
           (c.livreur_id ? '<span class="etiquette-livreur">' + icone("livraison") + (c.statut === "VALIDEE" ? "Livrée par " : "Prise par ") + echapper(nomLivreur(c.livreur_id)) + "</span>" : "") +
           '<span class="statut statut-' + s.classe + '">' + s.texte + "</span></div>" +
         // Dates complètes : utiles en cas de réclamation
         '<p class="commande-dates">' + (manuel ? "Vente du " + dateCourte(c.created_at) : "Commandée le " + dateComplete(c.created_at)) +
           (c.statut === "VALIDEE" && c.validee_le && !manuel ? "<br>Livrée le " + dateComplete(c.validee_le) : "") +
-          (c.statut === "ANNULEE" && c.annulee_le ? "<br>Annulée le " + dateComplete(c.annulee_le) : "") + "</p>" +
+          (c.statut === "ANNULEE" && c.annulee_le ? "<br>Annulée le " + dateComplete(c.annulee_le) +
+            (c.annulee_par === "CLIENTE" ? " <b>par la cliente</b>" + (MOTIFS_ANNULATION[c.annulation_motif] ? " (" + MOTIFS_ANNULATION[c.annulation_motif] + ")" : "") : "") : "") + "</p>" +
         // « Injoignable / Reportée » signalé par le livreur (motif, heure, note)
         (MOTIFS_SIGNALEMENT[c.signalement] ? '<div class="signal-bandeau">' + icone("horloge") + "<p><b>" +
           (c.statut === "EN_ATTENTE" ? "" : "Signalé avant : ") + echapper(MOTIFS_SIGNALEMENT[c.signalement].court) + "</b>" +
@@ -1636,6 +1659,14 @@
           commission_unitaire: p.commission_unitaire, cout_unitaire: null }]
       });
     }
+    // Exemples : un doublon (même téléphone, mêmes articles) et une annulation par la cliente
+    if (commandes[0]) {
+      commandes.unshift(Object.assign({}, commandes[0], { id: "ex-doublon", numero: "SM-1081", created_at: new Date(Date.now() - 6 * 60000).toISOString(),
+        livreur_id: null, signalement: null, note: null }));
+    }
+    commandes.filter(function (c) { return c.statut === "ANNULEE"; }).slice(0, 1).forEach(function (c) {
+      c.annulee_par = "CLIENTE"; c.annulation_motif = "DOUBLE"; c.annulee_le = c.annulee_le || c.created_at;
+    });
     const caisseEx = [
       { id: 1, le: new Date(debutAnnee).toISOString(), type: "DEPART", montant: 150000, remarque: "Exemple : argent au départ" },
       { id: 2, le: new Date(Date.now() - 20 * 864e5).toISOString(), type: "ACHAT", montant: 45000, remarque: "Exemple : 50 sachets + transport" },

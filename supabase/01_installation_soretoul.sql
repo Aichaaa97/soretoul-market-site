@@ -1902,6 +1902,9 @@ begin
     -- « Injoignable / Reportée » : le motif et l'heure (pas la note du livreur)
     'signalement', case when v_c.statut = 'EN_ATTENTE' and v_c.livreur_id is not null then v_c.signalement end,
     'signale_le',  case when v_c.statut = 'EN_ATTENTE' and v_c.livreur_id is not null then v_c.signale_le end,
+    -- La cliente peut annuler tant qu'aucun livreur n'est parti
+    'annulable', v_c.statut = 'EN_ATTENTE' and v_c.livreur_id is null and v_c.en_route_le is null,
+    'annulee_par', v_c.annulee_par,
     -- Pendant la livraison seulement : prénom et téléphone du livreur (pour l'appeler)
     'livreur', case when v_c.statut = 'EN_ATTENTE' and v_c.livreur_id is not null then
       (select json_build_object('prenom', nullif(split_part(trim(coalesce(p.nom, '')), ' ', 1), ''), 'telephone', p.telephone)
@@ -2325,3 +2328,78 @@ revoke execute on function public.push_cle_publique(), public.push_client_abonne
   public.push_client_abonne(text, text), public.push_client_desabonner(text, text) from public;
 grant execute on function public.push_cle_publique(), public.push_client_abonner(text, text, text, text, text),
   public.push_client_abonne(text, text), public.push_client_desabonner(text, text) to anon, authenticated;
+
+
+-- =====================================================================
+--  ANNULATION PAR LA CLIENTE (« Suivre ma commande »)
+--  ---------------------------------------------------------------------
+--  Possible seulement tant qu'aucun livreur n'a pris la commande (« Je suis
+--  en route ») et que l'Admin ne l'a pas mise « En route / Colis envoyé ».
+--  La cliente prouve que c'est sa commande avec le N° + son téléphone.
+--  L'admin et les livreurs reçoivent une notification. Le stock ne bouge pas
+--  (une commande en attente n'a encore rien retiré du stock).
+-- =====================================================================
+alter table public.commandes add column if not exists annulee_par      text;   -- 'CLIENTE' (vide = l'admin)
+alter table public.commandes add column if not exists annulation_motif text;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'commandes_annulation_ok') then
+    alter table public.commandes add constraint commandes_annulation_ok check (
+      (annulee_par is null or annulee_par = 'CLIENTE')
+      and (annulation_motif is null or annulation_motif in ('ERREUR', 'DOUBLE', 'PAS_DISPONIBLE', 'AUTRE')));
+  end if;
+end $$;
+
+create or replace function public.annuler_par_cliente(p_numero text, p_telephone text, p_motif text)
+returns json language plpgsql security definer set search_path = '' as $$
+declare
+  v_tel text := right(regexp_replace(coalesce(p_telephone, ''), '[^0-9]', '', 'g'), 9);
+  v_num text := 'SM-' || regexp_replace(coalesce(p_numero, ''), '[^0-9]', '', 'g');
+  v_c   public.commandes;
+begin
+  if char_length(v_tel) < 8 or v_num = 'SM-' then
+    raise exception 'Vérifiez le numéro de commande et le téléphone.';
+  end if;
+  if coalesce(p_motif, '') not in ('ERREUR', 'DOUBLE', 'PAS_DISPONIBLE', 'AUTRE') then
+    raise exception 'Choisissez la raison de l''annulation.';
+  end if;
+  if (select count(*) from public.suivi_essais
+       where telephone = v_tel and created_at > now() - interval '1 hour') >= 10 then
+    raise exception 'Trop d''essais. Réessayez dans une heure ou écrivez-nous sur WhatsApp.';
+  end if;
+  select * into v_c from public.commandes
+   where numero = v_num
+     and right(regexp_replace(coalesce(telephone, ''), '[^0-9]', '', 'g'), 9) = v_tel
+   for update;
+  if not found then
+    -- Pas d'erreur ici (elle effacerait l'essai noté) : on répond « introuvable »
+    insert into public.suivi_essais (telephone) values (v_tel);
+    return json_build_object('erreur', 'Commande introuvable avec ce numéro et ce téléphone.');
+  end if;
+  if v_c.statut = 'ANNULEE' then
+    return json_build_object('numero', v_c.numero, 'statut', v_c.statut);   -- déjà fait
+  end if;
+  if v_c.statut <> 'EN_ATTENTE' then
+    raise exception 'Cette commande est déjà livrée : elle ne peut plus être annulée.';
+  end if;
+  if v_c.livreur_id is not null or v_c.en_route_le is not null then
+    raise exception 'Le livreur est déjà en route : appelez-le ou écrivez-nous sur WhatsApp pour annuler.';
+  end if;
+  update public.commandes
+     set statut = 'ANNULEE', annulee_le = now(), annulee_par = 'CLIENTE', annulation_motif = p_motif
+   where id = v_c.id;
+  -- Notification pour l'admin et les livreurs (jamais bloquante)
+  begin
+    insert into public.push_file (titre, texte, commande_id, tag)
+    values ('SORETOUL MARKET', v_c.numero || ' annulée par la cliente ('
+      || case p_motif when 'ERREUR' then 'erreur de commande' when 'DOUBLE' then 'commandée deux fois'
+                      when 'PAS_DISPONIBLE' then 'plus disponible' else 'autre raison' end || ')',
+      v_c.id, 'annulee:' || v_c.numero);
+    perform public.push_reveiller();
+  exception when others then
+    raise warning 'Notification non préparée : %', sqlerrm;
+  end;
+  return json_build_object('numero', v_c.numero, 'statut', 'ANNULEE');
+end $$;
+
+revoke execute on function public.annuler_par_cliente(text, text, text) from public;
+grant  execute on function public.annuler_par_cliente(text, text, text) to anon, authenticated;
